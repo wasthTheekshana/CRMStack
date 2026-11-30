@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect } from 'react'
 import { CompanyPicker } from './CompanyPicker'
+import { getContactsByCompany } from '@/services/contactService'
 import { DropdownField } from './DropdownField'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -255,6 +256,39 @@ export function LeadForm({ open, onClose, onSave }: LeadFormProps) {
     ])
   }
 
+  // When an existing company is picked, pre-fill the contact rows from that company's contacts.
+  // The rows stay fully editable; more can be added or removed as usual.
+  const fillContactsFromCompany = async (selectedCompanyId: string) => {
+    try {
+      const records = await getContactsByCompany(selectedCompanyId)
+      if (records.length === 0) return
+      const fromCompany: Contact[] = records.map(r => ({
+        id: generateContactId(),
+        name: r.name,
+        phone: r.phone ?? '',
+        email: r.email ?? '',
+        designation: r.designation ?? '',
+        isPrimary: false,
+      }))
+      setContacts(prev => {
+        const typed = prev.filter(c => c.name.trim() || c.phone.trim() || c.email?.trim() || c.designation?.trim())
+        if (typed.length === 0) {
+          fromCompany[0].isPrimary = true
+          return fromCompany
+        }
+        // Keep what the user already typed; add the company's contacts that aren't there yet.
+        const have = new Set(typed.map(c => c.name.trim().toLowerCase()))
+        const extra = fromCompany.filter(c => !have.has(c.name.trim().toLowerCase()))
+        const merged = [...typed, ...extra]
+        if (!merged.some(c => c.isPrimary)) merged[0].isPrimary = true
+        return merged
+      })
+      setContactError(null)
+    } catch {
+      // Company has no accessible contacts (or the lookup failed): leave the form as is.
+    }
+  }
+
   const removeContact = (id: string) => {
     if (contacts.length === 1) return
     const newContacts = contacts.filter(c => c.id !== id)
@@ -348,6 +382,7 @@ export function LeadForm({ open, onClose, onSave }: LeadFormProps) {
                 onChange={(id, cname) => {
                   setCompanyId(id)
                   setValue('companyName', cname, { shouldValidate: true })
+                  void fillContactsFromCompany(id)
                 }}
               />
               {errors.companyName && (
