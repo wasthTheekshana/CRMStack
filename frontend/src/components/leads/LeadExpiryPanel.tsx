@@ -10,6 +10,7 @@ import {
 } from '@/services/leadExpiryService'
 import { useAuthStore, useIsAdmin } from '@/store/authStore'
 import { getLeadAgeDays, formatLeadAge } from '@/lib/utils/leadAge'
+import { DateInput } from '@/components/ui/date-input'
 
 interface Props {
   leadId:     string
@@ -94,10 +95,9 @@ export function LeadExpiryPanel({ leadId, ownerId, createdAt, onChanged }: Props
           <ExpiryBadge daysUntil={daysUntil} />
           {canEdit && (
             <div className="flex items-center gap-2 pt-1">
-              <input
-                type="date"
+              <DateInput
                 value={dateValue}
-                onChange={e => setDateValue(e.target.value)}
+                onChange={(v) => setDateValue(v)}
                 className="border rounded px-2 py-1 text-sm"
               />
               <Button size="sm" onClick={handleSave} disabled={saving || !dateValue}>

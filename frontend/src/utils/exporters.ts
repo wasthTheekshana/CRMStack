@@ -42,8 +42,8 @@ export function exportToCSV(
       'Probability (%)': lead.probability,
       'Weighted Revenue': (lead.estimatedRevenue * lead.probability) / 100,
       Owner: lead.ownerEmail,
-      'Created Date': format(timestampToDate(lead.createdAt), 'yyyy-MM-dd'),
-      'Updated Date': format(timestampToDate(lead.updatedAt), 'yyyy-MM-dd'),
+      'Created Date': format(timestampToDate(lead.createdAt), 'dd/MM/yyyy'),
+      'Updated Date': format(timestampToDate(lead.updatedAt), 'dd/MM/yyyy'),
       ...customFieldEntries,
     }
   })
@@ -84,7 +84,7 @@ export function exportToPDF(
 
   doc.setFontSize(10)
   doc.setTextColor(108, 117, 125)
-  doc.text(`Generated: ${format(new Date(), 'MMMM d, yyyy h:mm a')}`, 14, 38)
+  doc.text(`Generated: ${format(new Date(), 'dd/MM/yyyy h:mm a')}`, 14, 38)
 
   let yPos = 42
   if (filters) {
@@ -162,7 +162,7 @@ export function exportSummaryToPDF(
   doc.text(title, 14, 30)
   doc.setFontSize(10)
   doc.setTextColor(108, 117, 125)
-  doc.text(`Generated: ${format(new Date(), 'MMMM d, yyyy h:mm a')}`, 14, 38)
+  doc.text(`Generated: ${format(new Date(), 'dd/MM/yyyy h:mm a')}`, 14, 38)
 
   doc.setFontSize(12)
   doc.setTextColor(33, 37, 41)

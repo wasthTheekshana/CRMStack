@@ -15,7 +15,8 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { Input } from '@/components/ui/input'
+import { DateInput } from '@/components/ui/date-input'
 import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
 import { Slider } from '@/components/ui/slider'
@@ -132,11 +133,10 @@ function FieldGroupSection({
               )}
 
               {cf.type === 'date' && (
-                <Input
+                <DateInput
                   id={`cf_${cf.id}`}
-                  type="date"
                   value={customFieldValues[cf.id] ?? ''}
-                  onChange={e => setCustomFieldValues(p => ({ ...p, [cf.id]: e.target.value }))}
+                  onChange={(v) => setCustomFieldValues(p => ({ ...p, [cf.id]: v }))}
                   disabled={isLoading}
                 />
               )}

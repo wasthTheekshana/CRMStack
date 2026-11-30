@@ -7,16 +7,11 @@ import { getDeletedLeads } from '@/lib/api/collections'
 import { formatCurrency } from '@/lib/utils/formatters'
 import { useAuthStore, useIsAdmin } from '@/store/authStore'
 import { useStageColor } from '@/store/tenantStore'
+import { formatDateTime } from '@/utils/formatters'
 
 function formatDeletedDate(timestamp: string | undefined): string {
   if (!timestamp) return '—'
-  return new Date(timestamp).toLocaleDateString('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
+  return formatDateTime(timestamp)
 }
 
 export function DeletedLeadsPage() {

@@ -64,14 +64,25 @@ export function formatDate(date: Date | string | undefined): string {
     return `Tomorrow, ${format(d, 'h:mm a')}`
   }
 
-  return format(d, 'MMM d, yyyy')
+  return format(d, 'dd/MM/yyyy')
+}
+
+// Format a date-only value (YYYY-MM-DD or a timestamp) as DD/MM/YYYY, without timezone shifts
+export function formatDateOnly(date: Date | string | undefined | null): string {
+  if (!date) return '-'
+  if (typeof date === 'string') {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date)
+    if (m) return `${m[3]}/${m[2]}/${m[1]}`
+  }
+  const d = timestampToDate(date)
+  return Number.isNaN(d.getTime()) ? '-' : format(d, 'dd/MM/yyyy')
 }
 
 // Format date with time
 export function formatDateTime(date: Date | string | undefined): string {
   if (!date) return '-'
   const d = timestampToDate(date)
-  return format(d, 'MMM d, yyyy h:mm a')
+  return format(d, 'dd/MM/yyyy h:mm a')
 }
 
 // Format relative time

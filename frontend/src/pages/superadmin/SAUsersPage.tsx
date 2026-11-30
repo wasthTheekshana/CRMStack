@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge'
 import { saSearchUsers, SAUser } from '@/services/saService'
 import { ChangePasswordModal } from '@/components/superadmin/ChangePasswordModal'
 import { toast } from 'sonner'
+import { formatDateOnly } from '@/utils/formatters'
 
 export function SAUsersPage() {
   const [query, setQuery]         = useState('')
@@ -81,7 +82,7 @@ export function SAUsersPage() {
                     <div className="text-slate-500 text-xs font-mono">{u.tenantSubdomain}</div>
                   </td>
                   <td className="px-4 py-3 text-slate-400 text-xs">
-                    {u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleDateString() : 'Never'}
+                    {u.lastLoginAt ? formatDateOnly(u.lastLoginAt) : 'Never'}
                   </td>
                   <td className="px-4 py-3 text-right">
                     {u.role === 'admin' ? (

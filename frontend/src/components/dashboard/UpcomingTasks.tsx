@@ -5,7 +5,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { getTasks } from '@/services/taskService'
 import { Task, TaskType } from '@/types'
 import { cn } from '@/lib/utils/cn'
-import { useRefreshOnFocus } from '@/hooks/useRefreshOnFocus'
+import { useRefreshOnFocus } from '@/hooks/useRefreshOnFocus'
+import { formatDateOnly } from '@/utils/formatters'
 
 const typeIcons: Record<string, typeof Phone> = {
   call: Phone,
@@ -35,7 +36,7 @@ const FILTERS: { value: 'all' | TaskType; label: string }[] = [
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate())
 
 const fullDate = (iso: string) =>
-  new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
+  formatDateOnly(iso)
 
 // Overdue/Today status (tasks only); null when the due date is in the future.
 function dueStatus(dueDate: string): { label: string; className: string } | null {

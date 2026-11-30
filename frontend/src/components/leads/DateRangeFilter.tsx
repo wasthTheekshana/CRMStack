@@ -1,5 +1,5 @@
 import { CalendarDays, X } from 'lucide-react'
-import { Input } from '@/components/ui/input'
+import { DateInput } from '@/components/ui/date-input'
 import { cn } from '@/lib/utils/cn'
 import { EMPTY_DATE_RANGE, isDateRangeActive, type DateRange } from '@/lib/utils/leadFilters'
 
@@ -17,22 +17,20 @@ export function DateRangeFilter({ label, value, onChange, stacked = false, class
   const active = isDateRangeActive(value)
 
   const fromInput = (
-    <Input
-      type="date"
+    <DateInput
       aria-label={`${label} from`}
       value={value.from}
       max={value.to || undefined}
-      onChange={(e) => onChange({ ...value, from: e.target.value })}
+      onChange={(v) => onChange({ ...value, from: v })}
       className={cn('h-9', stacked ? 'min-w-0' : 'w-[140px]')}
     />
   )
   const toInput = (
-    <Input
-      type="date"
+    <DateInput
       aria-label={`${label} to`}
       value={value.to}
       min={value.from || undefined}
-      onChange={(e) => onChange({ ...value, to: e.target.value })}
+      onChange={(v) => onChange({ ...value, to: v })}
       className={cn('h-9', stacked ? 'min-w-0' : 'w-[140px]')}
     />
   )

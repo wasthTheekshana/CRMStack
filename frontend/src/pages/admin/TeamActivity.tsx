@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import {
   Select, SelectTrigger, SelectValue, SelectContent, SelectItem,
 } from '@/components/ui/select'
-import { Input } from '@/components/ui/input'
+import { DateInput } from '@/components/ui/date-input'
 import { getActivities, type ActivityFilters } from '@/services/activityService'
 import { getAllUsers } from '@/services/userService'
 import { Activity, User } from '@/types'
@@ -121,21 +121,19 @@ export function TeamActivity() {
 
         {datePreset === 'custom' && (
           <div className="flex items-center gap-2">
-            <Input
-              type="date"
+            <DateInput
               className="w-40"
               value={customStart}
               max={customEnd || undefined}
-              onChange={(e) => setCustomStart(e.target.value)}
+              onChange={(v) => setCustomStart(v)}
               aria-label="From date"
             />
             <span className="text-muted-foreground text-sm">to</span>
-            <Input
-              type="date"
+            <DateInput
               className="w-40"
               value={customEnd}
               min={customStart || undefined}
-              onChange={(e) => setCustomEnd(e.target.value)}
+              onChange={(v) => setCustomEnd(v)}
               aria-label="To date"
             />
           </div>

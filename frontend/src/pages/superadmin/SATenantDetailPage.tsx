@@ -8,6 +8,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { DateInput } from '@/components/ui/date-input'
 import { Label } from '@/components/ui/label'
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
@@ -17,6 +18,7 @@ import {
 } from '@/services/saService'
 import { ChangePasswordModal } from '@/components/superadmin/ChangePasswordModal'
 import { toast } from 'sonner'
+import { formatDateOnly } from '@/utils/formatters'
 
 type TenantDetail = Awaited<ReturnType<typeof saGetTenantDetail>>
 
@@ -216,8 +218,8 @@ export function SATenantDetailPage() {
               ['Plan',        tenant.plan],
               ['User Limit',  String(tenant.userLimit)],
               ['Owner Email', tenant.ownerEmail],
-              ['Created',     new Date(tenant.createdAt).toLocaleDateString()],
-              ['Trial Ends',  tenant.trialEndsAt ? new Date(tenant.trialEndsAt).toLocaleDateString() : '—'],
+              ['Created',     formatDateOnly(tenant.createdAt)],
+              ['Trial Ends',  tenant.trialEndsAt ? formatDateOnly(tenant.trialEndsAt) : '—'],
             ].map(([k, v]) => (
               <div key={k} className="flex justify-between">
                 <span className="text-slate-400">{k}</span>
@@ -282,7 +284,7 @@ export function SATenantDetailPage() {
                 Trial active
                 {tenant.trialEndsAt && (
                   <span className="text-slate-400 font-normal">
-                    · expires {new Date(tenant.trialEndsAt).toLocaleDateString()}
+                    · expires {formatDateOnly(tenant.trialEndsAt)}
                     {' '}({Math.max(0, Math.round((new Date(tenant.trialEndsAt).setHours(0,0,0,0) - new Date().setHours(0,0,0,0)) / 86_400_000))} days left)
                   </span>
                 )}
@@ -290,11 +292,10 @@ export function SATenantDetailPage() {
               <div className="flex items-end gap-3">
                 <div className="space-y-1 flex-1">
                   <Label className="text-slate-400 text-sm">Extend expiry date</Label>
-                  <input
-                    type="date"
+                  <DateInput
                     value={trialDate}
                     min={new Date().toISOString().slice(0, 10)}
-                    onChange={(e) => setTrialDate(e.target.value)}
+                    onChange={(v) => setTrialDate(v)}
                     className="w-full rounded-md border border-slate-600 bg-slate-700 text-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   />
                 </div>
@@ -322,11 +323,10 @@ export function SATenantDetailPage() {
               <div className="flex items-end gap-3">
                 <div className="space-y-1 flex-1">
                   <Label className="text-slate-400 text-sm">Trial expiry date</Label>
-                  <input
-                    type="date"
+                  <DateInput
                     value={trialDate}
                     min={new Date().toISOString().slice(0, 10)}
-                    onChange={(e) => setTrialDate(e.target.value)}
+                    onChange={(v) => setTrialDate(v)}
                     className="w-full rounded-md border border-slate-600 bg-slate-700 text-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   />
                 </div>
@@ -393,7 +393,7 @@ export function SATenantDetailPage() {
                     </Badge>
                   </td>
                   <td className="px-4 py-2 text-slate-400 text-xs">
-                    {u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleDateString() : 'Never'}
+                    {u.lastLoginAt ? formatDateOnly(u.lastLoginAt) : 'Never'}
                   </td>
                   <td className="px-4 py-2 text-right">
                     {u.role === 'admin' && (

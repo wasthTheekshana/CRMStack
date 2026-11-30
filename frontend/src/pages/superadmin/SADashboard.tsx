@@ -9,6 +9,7 @@ import {
   PieChart, Pie, Cell,
 } from 'recharts'
 import { saGetStats, SAStats } from '@/services/saService'
+import { formatDateOnly } from '@/utils/formatters'
 
 // ─── Colour palette for pie chart ────────────────────────────────────────────
 const PLAN_COLORS: Record<string, string> = {
@@ -313,7 +314,7 @@ export function SADashboard() {
                         <StatusBadge status={t.status} />
                       </td>
                       <td className="px-4 py-3 text-slate-400">
-                        {new Date(t.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                        {formatDateOnly(t.createdAt)}
                       </td>
                     </tr>
                   ))}

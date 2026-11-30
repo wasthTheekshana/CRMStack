@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label'
 import { saListTenants, saUpdateTenant, saDeleteTenant, saExportTenantCSV, SATenant } from '@/services/saService'
 import { SACreateTenantModal } from './SACreateTenantModal'
 import { toast } from 'sonner'
+import { formatDateOnly } from '@/utils/formatters'
 
 function StatusBadge({ status }: { status: SATenant['status'] }) {
   const map: Record<SATenant['status'], { label: string; className: string }> = {
@@ -130,7 +131,7 @@ export function SATenantsPage() {
                   <td className="px-4 py-3 text-right text-slate-300">{t.userCount}</td>
                   <td className="px-4 py-3"><StatusBadge status={t.status} /></td>
                   <td className="px-4 py-3 text-slate-400 text-xs">
-                    {new Date(t.createdAt).toLocaleDateString()}
+                    {formatDateOnly(t.createdAt)}
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center justify-end gap-1">

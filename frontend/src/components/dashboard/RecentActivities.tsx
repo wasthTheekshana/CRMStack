@@ -13,7 +13,8 @@ import { Activity, ActivityType } from '@/types'
 import { getActivities } from '@/lib/api/collections'
 import { useAuthStore, useIsAdmin } from '@/store/authStore'
 import { useRefreshOnFocus } from '@/hooks/useRefreshOnFocus'
-import { cn } from '@/lib/utils/cn'
+import { cn } from '@/lib/utils/cn'
+import { formatDateOnly } from '@/utils/formatters'
 
 const activityIcons = {
   note: MessageSquare,
@@ -41,7 +42,7 @@ const FILTERS: { value: 'all' | ActivityType; label: string }[] = [
 ]
 
 const fullDate = (iso: string) =>
-  new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
+  formatDateOnly(iso)
 
 export function RecentActivities() {
   const [activities, setActivities] = useState<Activity[]>([])

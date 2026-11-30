@@ -2,7 +2,8 @@ import { useState, useEffect } from 'react'
 import { Plus, Phone, Mail, Users, FileText, RefreshCw, Loader2, Trash2, CheckSquare, Pencil } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { Input } from '@/components/ui/input'
+import { DateInput } from '@/components/ui/date-input'
 import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
 import {
@@ -15,7 +16,8 @@ import {
 import { getActivitiesByLead, createActivity, updateActivity } from '@/services/activityService'
 import { getTasksByLead, createTask, completeTask, deleteTask, updateTask } from '@/services/taskService'
 import { useAuthStore, useIsAdmin } from '@/store/authStore'
-import type { Activity, Task, ActivityType, TaskType } from '@/models'
+import type { Activity, Task, ActivityType, TaskType } from '@/models'
+import { formatDateOnly } from '@/utils/formatters'
 
 const ACTIVITY_ICONS: Record<ActivityType, JSX.Element> = {
   call:         <Phone     className="h-4 w-4" />,
@@ -267,11 +269,10 @@ export function ActivityTasksTab({ leadId }: Props) {
                   <SelectItem value="other">Other</SelectItem>
                 </SelectContent>
               </Select>
-              <Input
-                type="date"
+              <DateInput
                 className="flex-1"
                 value={taskDueDate}
-                onChange={e => setTaskDueDate(e.target.value)}
+                onChange={(v) => setTaskDueDate(v)}
               />
             </div>
             <div className="flex gap-2 justify-end">
@@ -307,11 +308,10 @@ export function ActivityTasksTab({ leadId }: Props) {
                       <SelectItem value="other">Other</SelectItem>
                     </SelectContent>
                   </Select>
-                  <Input
-                    type="date"
+                  <DateInput
                     className="flex-1"
                     value={editTaskDueDate}
-                    onChange={e => setEditTaskDueDate(e.target.value)}
+                    onChange={(v) => setEditTaskDueDate(v)}
                   />
                 </div>
                 <div className="flex gap-2 justify-end">
@@ -339,7 +339,7 @@ export function ActivityTasksTab({ leadId }: Props) {
                 <p className="text-sm font-medium truncate">{task.title}</p>
                 <p className={`text-xs mt-0.5 ${task.status === 'overdue' ? 'text-red-600' : 'text-muted-foreground'}`}>
                   {task.status === 'overdue' ? '⚠ Overdue · ' : ''}
-                  {task.type} · Due {new Date(task.dueDate).toLocaleDateString()}
+                  {task.type} · Due {formatDateOnly(task.dueDate)}
                 </p>
               </div>
               {canEdit(task.ownerId) && (

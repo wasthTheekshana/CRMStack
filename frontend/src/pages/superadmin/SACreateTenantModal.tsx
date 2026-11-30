@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Copy, Check, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { DateInput } from '@/components/ui/date-input'
 import { Label } from '@/components/ui/label'
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription,
@@ -136,8 +137,8 @@ export function SACreateTenantModal({ open, onClose, onCreated }: Props) {
               </div>
               <div className="space-y-1">
                 <Label className="text-slate-400">Trial End Date (optional)</Label>
-                <Input
-                  type="date" value={trialEndsAt} onChange={(e) => setTrialEndsAt(e.target.value)}
+                <DateInput
+                  value={trialEndsAt} onChange={(v) => setTrialEndsAt(v)}
                   className="bg-slate-700 border-slate-600 text-white"
                 />
               </div>
