@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Plus, Trash2, ChevronDown, ChevronUp, ArrowUp, ArrowDown } from 'lucide-react'
+import { Plus, Trash2, ChevronDown, ChevronUp, ChevronsUp, ChevronsDown, ArrowUp, ArrowDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -76,6 +76,8 @@ export function LeadFieldSettings({
   // ── Field helpers ─────────────────────────────────────────────────────────
   const addField = (groupId?: string) => {
     const field = blankField(groupId)
+    // New fields go to the end of the list.
+    field.order = customFields.reduce((max, f) => Math.max(max, f.order ?? 0), -1) + 1
     onChangeCustom([...customFields, field])
     setExpandedId(field.id)
   }
@@ -86,6 +88,37 @@ export function LeadFieldSettings({
 
   const removeField = (id: string) => {
     onChangeCustom(customFields.filter(f => f.id !== id))
+  }
+
+  // Fields are shown (and rendered in the lead form) sorted by `order`; ties keep their saved sequence.
+  const byOrder = (list: FieldConfig[]) => [...list].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+
+  // The fields that share a list with `field`: its group, the ungrouped bucket, or everything when no groups exist.
+  const siblingsOf = (field: FieldConfig): FieldConfig[] => {
+    if (fieldGroups.length === 0) return byOrder(customFields)
+    const knownGroup = (g?: string) => !!g && fieldGroups.some(x => x.id === g)
+    return byOrder(customFields.filter(f =>
+      knownGroup(field.group) ? f.group === field.group : !knownGroup(f.group)
+    ))
+  }
+
+  // Move a field to the first / last position or one step up / down, then renumber its list 0..n-1
+  // so the order is unambiguous (existing data may have duplicate order numbers).
+  const moveField = (id: string, to: 'first' | 'up' | 'down' | 'last') => {
+    const field = customFields.find(f => f.id === id)
+    if (!field) return
+    const sibs = siblingsOf(field)
+    const from = sibs.findIndex(f => f.id === id)
+    const target =
+      to === 'first' ? 0 :
+      to === 'last'  ? sibs.length - 1 :
+      to === 'up'    ? from - 1 : from + 1
+    if (target < 0 || target >= sibs.length || target === from) return
+    const reordered = [...sibs]
+    reordered.splice(from, 1)
+    reordered.splice(target, 0, field)
+    const newOrder = new Map(reordered.map((f, i) => [f.id, i]))
+    onChangeCustom(customFields.map(f => newOrder.has(f.id) ? { ...f, order: newOrder.get(f.id)! } : f))
   }
 
   // Accepts one option or many at once (pasted, separated by new lines or commas).
@@ -152,10 +185,37 @@ export function LeadFieldSettings({
   const sortedGroups = [...fieldGroups].sort((a, b) => a.order - b.order)
   const ungroupedFields = customFields.filter(f => !f.group || !fieldGroups.find(g => g.id === f.group))
 
-  const renderFieldCard = (field: FieldConfig) => (
+  const renderFieldCard = (field: FieldConfig, index: number, total: number) => (
     <Card key={field.id} className="mb-2">
       <CardHeader className="p-3 pb-0">
         <div className="flex items-center gap-2">
+          {/* Position controls: first / up / down / last */}
+          <div className="flex items-center shrink-0">
+            <Button
+              variant="ghost" size="icon" className="h-6 w-6" title="Move to first"
+              disabled={index === 0} onClick={() => moveField(field.id, 'first')}
+            >
+              <ChevronsUp className="h-3.5 w-3.5" />
+            </Button>
+            <Button
+              variant="ghost" size="icon" className="h-6 w-6" title="Move up"
+              disabled={index === 0} onClick={() => moveField(field.id, 'up')}
+            >
+              <ArrowUp className="h-3.5 w-3.5" />
+            </Button>
+            <Button
+              variant="ghost" size="icon" className="h-6 w-6" title="Move down"
+              disabled={index === total - 1} onClick={() => moveField(field.id, 'down')}
+            >
+              <ArrowDown className="h-3.5 w-3.5" />
+            </Button>
+            <Button
+              variant="ghost" size="icon" className="h-6 w-6" title="Move to last"
+              disabled={index === total - 1} onClick={() => moveField(field.id, 'last')}
+            >
+              <ChevronsDown className="h-3.5 w-3.5" />
+            </Button>
+          </div>
           <Input
             value={field.name}
             onChange={e => updateField(field.id, { name: e.target.value })}
@@ -428,7 +488,7 @@ export function LeadFieldSettings({
 
         {/* Fields in groups */}
         {sortedGroups.map(group => {
-          const groupFields = customFields.filter(f => f.group === group.id)
+          const groupFields = byOrder(customFields.filter(f => f.group === group.id))
           return (
             <div key={group.id} className="mb-4">
               <div className="flex items-center justify-between mb-2">
@@ -447,7 +507,7 @@ export function LeadFieldSettings({
               {groupFields.length === 0 && (
                 <p className="text-xs text-muted-foreground pl-1 mb-2">No fields in this group.</p>
               )}
-              {groupFields.map(renderFieldCard)}
+              {groupFields.map((f, i) => renderFieldCard(f, i, groupFields.length))}
             </div>
           )
         })}
@@ -458,13 +518,13 @@ export function LeadFieldSettings({
             <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground block mb-2">
               Ungrouped
             </span>
-            {ungroupedFields.map(renderFieldCard)}
+            {byOrder(ungroupedFields).map((f, i, arr) => renderFieldCard(f, i, arr.length))}
           </div>
         )}
 
         {/* No groups — flat list */}
         {fieldGroups.length === 0 && (
-          <div>{customFields.map(renderFieldCard)}</div>
+          <div>{byOrder(customFields).map((f, i, arr) => renderFieldCard(f, i, arr.length))}</div>
         )}
       </div>
 
