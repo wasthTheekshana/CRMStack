@@ -28,7 +28,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Card, CardContent } from '@/components/ui/card'
-import { LeadFormData, SalesStage, Contact } from '@/types'
+import { LeadFormData, SalesStage, Contact, Lead } from '@/types'
 import {
   useSalesStages,
   useSolutions,
@@ -54,6 +54,24 @@ interface LeadFormProps {
   open: boolean
   onClose: () => void
   onSave: (data: LeadFormData) => Promise<unknown>
+  /** Leads the user can see; used to pre-fill contacts when an existing company is picked */
+  existingLeads?: Lead[]
+}
+
+// Name without a leading title, lower-cased, for comparing contact names.
+const normalizeContactName = (name: string) =>
+  name.toLowerCase().replace(/[.,]/g, ' ').replace(/^\s*(mr|mrs|ms|miss|dr|eng|prof|rev)\s+/, '').replace(/\s+/g, ' ').trim()
+
+function isSamePerson(a: Contact, b: Contact): boolean {
+  if (a.email && b.email && a.email.toLowerCase() === b.email.toLowerCase()) return true
+  const pa = (a.phone ?? '').replace(/\D/g, '').slice(-9)
+  const pb = (b.phone ?? '').replace(/\D/g, '').slice(-9)
+  if (pa.length >= 7 && pa === pb) return true
+  const na = normalizeContactName(a.name)
+  const nb = normalizeContactName(b.name)
+  if (na === nb) return true
+  const [shorter, longer] = na.length <= nb.length ? [na, nb] : [nb, na]
+  return longer.startsWith(shorter + ' ')
 }
 
 // Generate unique ID for contacts
@@ -173,7 +191,7 @@ function FieldGroupSection({
   )
 }
 
-export function LeadForm({ open, onClose, onSave }: LeadFormProps) {
+export function LeadForm({ open, onClose, onSave, existingLeads = [] }: LeadFormProps) {
   const salesStages       = useSalesStages()
   const solutions         = useSolutions()
   const getDefaultProb    = useDefaultProbability()
@@ -256,37 +274,64 @@ export function LeadForm({ open, onClose, onSave }: LeadFormProps) {
     ])
   }
 
-  // When an existing company is picked, pre-fill the contact rows from that company's contacts.
-  // The rows stay fully editable; more can be added or removed as usual.
-  const fillContactsFromCompany = async (selectedCompanyId: string) => {
+  // When an existing company is picked, pre-fill the contact rows with the contacts we already know for it:
+  // first the contacts used on its existing leads (newest lead first), then its saved company contacts.
+  // Duplicates (same name) are merged. The rows stay fully editable; more can be added or removed as usual.
+  const fillContactsFromCompany = async (selectedCompanyId: string, selectedCompanyName: string) => {
+    type Candidate = { name?: string; phone?: string | null; email?: string | null; designation?: string | null }
+    const candidates: Candidate[] = []
+
+    const wantedName = selectedCompanyName.trim().toLowerCase()
+    const sameCompany = existingLeads
+      .filter(l => l.companyId === selectedCompanyId || (!l.companyId && l.companyName?.trim().toLowerCase() === wantedName))
+      .sort((a, b) => String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? '')))
+    for (const lead of sameCompany) candidates.push(...(lead.contacts ?? []))
+
     try {
-      const records = await getContactsByCompany(selectedCompanyId)
-      if (records.length === 0) return
-      const fromCompany: Contact[] = records.map(r => ({
-        id: generateContactId(),
-        name: r.name,
-        phone: r.phone ?? '',
-        email: r.email ?? '',
-        designation: r.designation ?? '',
-        isPrimary: false,
-      }))
-      setContacts(prev => {
-        const typed = prev.filter(c => c.name.trim() || c.phone.trim() || c.email?.trim() || c.designation?.trim())
-        if (typed.length === 0) {
-          fromCompany[0].isPrimary = true
-          return fromCompany
-        }
-        // Keep what the user already typed; add the company's contacts that aren't there yet.
-        const have = new Set(typed.map(c => c.name.trim().toLowerCase()))
-        const extra = fromCompany.filter(c => !have.has(c.name.trim().toLowerCase()))
-        const merged = [...typed, ...extra]
-        if (!merged.some(c => c.isPrimary)) merged[0].isPrimary = true
-        return merged
-      })
-      setContactError(null)
+      candidates.push(...await getContactsByCompany(selectedCompanyId))
     } catch {
-      // Company has no accessible contacts (or the lookup failed): leave the form as is.
+      // No accessible company contacts (or the lookup failed): the leads' contacts are still used.
     }
+
+    // Merge records of the same person: same email, same phone (last 9 digits), or the same name once
+    // titles (Mr/Ms/Dr...) are ignored and one name is the start of the other ("Sachithra" / "Ms. Sachithra W.").
+    const unique: Contact[] = []
+    for (const c of candidates) {
+      const name = (c.name ?? '').trim()
+      if (!name) continue
+      const next: Contact = {
+        id: generateContactId(),
+        name,
+        phone: (c.phone ?? '').trim(),
+        email: (c.email ?? '').trim(),
+        designation: (c.designation ?? '').trim(),
+        isPrimary: false,
+      }
+      const seen = unique.find(u => isSamePerson(u, next))
+      if (!seen) { unique.push(next); continue }
+      // Keep the most complete name and fill any blanks from the duplicate.
+      if (next.name.length > seen.name.length) seen.name = next.name
+      if (!seen.phone) seen.phone = next.phone
+      if (!seen.email) seen.email = next.email
+      if (!seen.designation) seen.designation = next.designation
+    }
+    const fromCompany = unique.slice(0, 10)
+    if (fromCompany.length === 0) return
+
+    setContacts(prev => {
+      const typed = prev.filter(c => c.name.trim() || c.phone.trim() || c.email?.trim() || c.designation?.trim())
+      if (typed.length === 0) {
+        fromCompany[0].isPrimary = true
+        return fromCompany
+      }
+      // Keep what the user already typed; add the contacts that aren't there yet.
+      const have = new Set(typed.map(c => c.name.trim().toLowerCase()))
+      const extra = fromCompany.filter(c => !have.has(c.name.trim().toLowerCase()))
+      const merged = [...typed, ...extra]
+      if (!merged.some(c => c.isPrimary)) merged[0].isPrimary = true
+      return merged
+    })
+    setContactError(null)
   }
 
   const removeContact = (id: string) => {
@@ -382,7 +427,7 @@ export function LeadForm({ open, onClose, onSave }: LeadFormProps) {
                 onChange={(id, cname) => {
                   setCompanyId(id)
                   setValue('companyName', cname, { shouldValidate: true })
-                  void fillContactsFromCompany(id)
+                  void fillContactsFromCompany(id, cname)
                 }}
               />
               {errors.companyName && (

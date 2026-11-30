@@ -233,6 +233,7 @@ export function PipelinePage() {
         open={showNewLeadForm}
         onClose={() => setShowNewLeadForm(false)}
         onSave={createLead}
+        existingLeads={leads}
       />
     </div>
   )

@@ -939,6 +939,7 @@ export function LeadsPage() {
         open={showNewLeadForm}
         onClose={() => setShowNewLeadForm(false)}
         onSave={createLead}
+        existingLeads={leads}
       />
 
       <ImportLeadsModal
