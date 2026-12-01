@@ -6,8 +6,10 @@ import {
 import { Lead } from '@/types'
 import { ExpiryMap } from '@/services/leadExpiryService'
 import { KanbanCard } from './KanbanCard'
+import { SortMenu } from './SortMenu'
 import { formatCompactNumber } from '@/lib/utils/formatters'
 import { cn } from '@/lib/utils/cn'
+import type { PipelineSort } from '@/lib/utils/pipelineSort'
 
 interface KanbanColumnProps {
   stage: {
@@ -18,9 +20,19 @@ interface KanbanColumnProps {
   onLeadClick: (lead: Lead) => void
   onLeadUpdated: (updated: { id: string; ownerId: string; ownerEmail: string }) => void
   expiryMap: ExpiryMap
+  /** Sort in effect for this stage (its own choice, or the whole board's) */
+  sort: PipelineSort
+  /** True while this stage follows the board-wide sort instead of having its own */
+  followingBoard: boolean
+  sortAvailable: { submission: boolean; awarded: boolean }
+  onSortChange: (sort: PipelineSort) => void
+  onFollowBoard: () => void
 }
 
-export function KanbanColumn({ stage, leads, onLeadClick, onLeadUpdated, expiryMap }: KanbanColumnProps) {
+export function KanbanColumn({
+  stage, leads, onLeadClick, onLeadUpdated, expiryMap,
+  sort, followingBoard, sortAvailable, onSortChange, onFollowBoard,
+}: KanbanColumnProps) {
   const { setNodeRef, isOver } = useDroppable({
     id: stage.name,
   })
@@ -42,9 +54,20 @@ export function KanbanColumn({ stage, leads, onLeadClick, onLeadUpdated, expiryM
             />
             <span className="font-semibold text-xs md:text-sm">{stage.name}</span>
           </div>
-          <span className="text-xs md:text-sm font-medium text-muted-foreground bg-background/50 px-1.5 py-0.5 rounded">
-            {leads.length}
-          </span>
+          <div className="flex items-center gap-1">
+            <SortMenu
+              compact
+              title={`Sort ${stage.name}`}
+              value={sort}
+              onChange={onSortChange}
+              available={sortAvailable}
+              onFollowBoard={onFollowBoard}
+              followingBoard={followingBoard}
+            />
+            <span className="text-xs md:text-sm font-medium text-muted-foreground bg-background/50 px-1.5 py-0.5 rounded">
+              {leads.length}
+            </span>
+          </div>
         </div>
         <p className="text-xs text-muted-foreground mt-1">
           {formatCompactNumber(totalRevenue)} pipeline

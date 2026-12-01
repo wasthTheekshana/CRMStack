@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import {
   DndContext,
   DragEndEvent,
@@ -13,9 +13,12 @@ import { arrayMove } from '@dnd-kit/sortable'
 import { toast } from 'sonner'
 import { AlertCircle, X } from 'lucide-react'
 import { Lead, SalesStage } from '@/types'
-import { useSalesStages, useDefaultProbability } from '@/store/tenantStore'
+import { useSalesStages, useDefaultProbability, useCustomFields } from '@/store/tenantStore'
 import { useLeadExpiry } from '@/hooks/useLeadExpiry'
+import { findCustomFieldByName } from '@/lib/utils/leadFilters'
+import { DEFAULT_SORT, PipelineSort, SortContext, sortLabel, sortLeads } from '@/lib/utils/pipelineSort'
 import { KanbanColumn } from './KanbanColumn'
+import { SortMenu } from './SortMenu'
 import { KanbanCard } from './KanbanCard'
 import { DealModal } from './DealModal'
 import { Button } from '@/components/ui/button'
@@ -44,6 +47,31 @@ export function KanbanBoard({
   const [modalOpen, setModalOpen] = useState(false)
   const [stageError, setStageError] = useState<{ leadName: string; message: string } | null>(null)
 
+  // Sorting: one sort for the whole board, and optionally a different one for a single stage.
+  const cfConfigs = useCustomFields()
+  const [boardSort, setBoardSort] = useState<PipelineSort>(DEFAULT_SORT)
+  const [stageSorts, setStageSorts] = useState<Record<string, PipelineSort>>({})
+  const sortContext = useMemo<SortContext>(() => ({
+    cfConfigs,
+    submissionField: findCustomFieldByName(cfConfigs, 'Date of submission', 'date'),
+    awardedField: findCustomFieldByName(cfConfigs, 'Date of awarded', 'date'),
+  }), [cfConfigs])
+  const sortAvailable = { submission: !!sortContext.submissionField, awarded: !!sortContext.awardedField }
+  const sortFor = (stageName: string): PipelineSort => stageSorts[stageName] ?? boardSort
+
+  // Picking a sort for the whole board applies it to every stage, replacing any per-stage choice.
+  const handleBoardSort = (sort: PipelineSort) => {
+    setBoardSort(sort)
+    setStageSorts({})
+  }
+  const handleStageSort = (stageName: string, sort: PipelineSort) =>
+    setStageSorts(prev => ({ ...prev, [stageName]: sort }))
+  const handleStageFollowBoard = (stageName: string) =>
+    setStageSorts(prev => {
+      const { [stageName]: _removed, ...rest } = prev
+      return rest
+    })
+
   // Keep local leads in sync when the parent refetches
   useEffect(() => {
     setLeads(leadsProp)
@@ -65,8 +93,9 @@ export function KanbanBoard({
   const leadsByStage = salesStages.reduce(
     (acc, stage) => {
       const stageLeads = leads.filter((lead) => lead.salesStage === stage.name)
-      // Sort by position first (if exists), then by updatedAt descending
-      acc[stage.name] = stageLeads.sort((a, b) => {
+      // Default order: by position first (if exists), then by updatedAt descending.
+      // A chosen date sort is applied on top of that (ties keep the default order).
+      const defaultOrdered = stageLeads.sort((a, b) => {
         // If both have positions, sort by position
         if (a.position !== undefined && b.position !== undefined) {
           return a.position - b.position
@@ -79,6 +108,7 @@ export function KanbanBoard({
         const bTime = b.updatedAt ? new Date(b.updatedAt).getTime() : 0
         return bTime - aTime
       })
+      acc[stage.name] = sortLeads(defaultOrdered, sortFor(stage.name), sortContext)
       return acc
     },
     {} as Record<string, Lead[]>
@@ -121,6 +151,12 @@ export function KanbanBoard({
 
     // Check if this is a vertical reorder within the same column
     if (lead.salesStage === newStage && targetLead && leadId !== overId) {
+      // A sorted stage shows cards by date, so a manual reorder would just snap back.
+      const activeSort = sortFor(newStage)
+      if (activeSort.key !== 'default') {
+        toast.info(`${newStage} is sorted (${sortLabel(activeSort)}). Set it to Default order to reorder cards by hand.`)
+        return
+      }
       // Same stage - handle vertical reordering
       const stageLeads = leadsByStage[newStage]
       const oldIndex = stageLeads.findIndex((l) => l.id === leadId)
@@ -206,6 +242,16 @@ export function KanbanBoard({
         </div>
       )}
 
+      {/* Sort every stage at once */}
+      <div className="mb-3 flex items-center justify-end">
+        <SortMenu
+          title="Sort all stages"
+          value={boardSort}
+          onChange={handleBoardSort}
+          available={sortAvailable}
+        />
+      </div>
+
       <DndContext
         sensors={sensors}
         collisionDetection={closestCenter}
@@ -221,6 +267,11 @@ export function KanbanBoard({
               onLeadClick={handleLeadClick}
               onLeadUpdated={handleLeadUpdated}
               expiryMap={expiryMap}
+              sort={sortFor(stage.name)}
+              followingBoard={!stageSorts[stage.name]}
+              sortAvailable={sortAvailable}
+              onSortChange={(sort) => handleStageSort(stage.name, sort)}
+              onFollowBoard={() => handleStageFollowBoard(stage.name)}
             />
           ))}
         </div>
