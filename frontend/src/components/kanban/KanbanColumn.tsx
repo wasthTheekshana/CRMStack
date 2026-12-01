@@ -1,6 +1,7 @@
 import { useDroppable } from '@dnd-kit/core'
 import {
   SortableContext,
+  SortingStrategy,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
 import { Lead } from '@/types'
@@ -10,6 +11,9 @@ import { SortMenu } from './SortMenu'
 import { formatCompactNumber } from '@/lib/utils/formatters'
 import { cn } from '@/lib/utils/cn'
 import type { PipelineSort } from '@/lib/utils/pipelineSort'
+
+// Sorting strategy that never moves the other cards (used while a stage is date-sorted).
+const noReorderStrategy: SortingStrategy = () => null
 
 interface KanbanColumnProps {
   stage: {
@@ -86,7 +90,8 @@ export function KanbanColumn({
       >
         <SortableContext
           items={leads.map((l) => l.id)}
-          strategy={verticalListSortingStrategy}
+          // In a sorted stage cards can't be reordered by hand, so don't slide them out of the way while dragging.
+          strategy={sort.key === 'default' ? verticalListSortingStrategy : noReorderStrategy}
         >
           {leads.map((lead) => (
             <KanbanCard
