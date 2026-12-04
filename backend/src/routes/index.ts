@@ -18,6 +18,7 @@ import companyRoutes       from './companies';
 import contactRoutes       from './contacts';
 import auditRoutes         from './audit';
 import attachmentRoutes    from './attachments';
+import jobRoutes           from './jobs';
 
 const router = Router();
 
@@ -40,5 +41,6 @@ router.use('/saved-views',   savedViewRoutes);
 router.use('/companies',     companyRoutes);
 router.use('/contacts',      contactRoutes);
 router.use('/audit',         auditRoutes);
+router.use('/jobs',          jobRoutes);
 
 export default router;

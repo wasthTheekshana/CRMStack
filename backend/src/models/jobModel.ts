@@ -1,0 +1,133 @@
+import type { PoolClient } from 'pg';
+import { pool, query } from '../config/db';
+import type { NewJobInput } from '../lib/jobInput';
+import type { JobState } from '../lib/regularWorkflow';
+
+type Db = Pick<PoolClient, 'query'>;
+
+export const mapJob = (r: Record<string, unknown>) => ({
+  leadId:          r.lead_id as string,
+  tenantId:        r.tenant_id as string,
+  track:           r.track as string,
+  serialNo:        r.serial_no as number,
+  division:        r.division as string,
+  omId:            r.om_id as string,
+  inquirySourceId: r.inquiry_source_id as string,
+  stage:           r.stage as string,
+  status:          r.status as string,
+  firstApproverId: (r.first_approver_id as string | null) ?? null,
+  qaNo:            (r.qa_no as string | null) ?? null,
+  rejectReason:    (r.reject_reason as string | null) ?? null,
+  lossReason:      (r.loss_reason as string | null) ?? null,
+  bdcSubmittedAt:  r.bdc_submitted_at ?? null,
+  quotationSentAt: r.quotation_sent_at ?? null,
+  decidedAt:       r.decided_at ?? null,
+  ownerId:         (r.owner_id as string | undefined),
+});
+export type Job = ReturnType<typeof mapJob>;
+
+/** Atomic per-tenant, per-track serial number. Safe under concurrent creates. */
+export async function nextSerial(tenantId: string, track: string, db: Db = pool): Promise<number> {
+  const r = await db.query(
+    `INSERT INTO job_counters (tenant_id, track, last_no) VALUES ($1, $2, 1)
+     ON CONFLICT (tenant_id, track) DO UPDATE SET last_no = job_counters.last_no + 1
+     RETURNING last_no`,
+    [tenantId, track],
+  );
+  return r.rows[0].last_no as number;
+}
+
+export async function insertJobWithLead(p: {
+  tenantId: string; ownerId: string; ownerEmail: string; companyId: string | null;
+  input: NewJobInput; stage: string; status: string; leadLimit: number | null;
+}): Promise<{ leadId: string; serialNo: number } | { limitReached: true; limit: number }> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [p.tenantId]);
+    if (p.leadLimit != null) {
+      const c = await client.query(
+        'SELECT COUNT(*) FROM leads WHERE tenant_id = $1 AND is_deleted = FALSE', [p.tenantId]);
+      if (parseInt(c.rows[0].count, 10) >= p.leadLimit) {
+        await client.query('ROLLBACK');
+        return { limitReached: true, limit: p.leadLimit };
+      }
+    }
+    const contacts = [{
+      id: 'c1', name: p.input.contactName, phone: p.input.contactPhone,
+      email: p.input.contactEmail, isPrimary: true,
+    }];
+    const lead = await client.query(
+      `INSERT INTO leads
+         (company_name, company_id, solution, contacts, sales_stage, estimated_revenue,
+          probability, owner_id, owner_email, tenant_id, custom_fields)
+       VALUES ($1,$2,$3,$4,$5,0,0,$6,$7,$8,'{}')
+       RETURNING id`,
+      [p.input.companyName, p.companyId, p.input.solution, JSON.stringify(contacts),
+       p.stage, p.ownerId, p.ownerEmail, p.tenantId],
+    );
+    const leadId = lead.rows[0].id as string;
+    const serialNo = await nextSerial(p.tenantId, 'regular', client);
+    await client.query(
+      `INSERT INTO lead_jobs
+         (lead_id, tenant_id, track, serial_no, division, om_id, inquiry_source_id, stage, status)
+       VALUES ($1,$2,'regular',$3,$4,$5,$6,$7,$8)`,
+      [leadId, p.tenantId, serialNo, p.input.division, p.input.omId,
+       p.input.inquirySourceId, p.stage, p.status],
+    );
+    await client.query('COMMIT');
+    return { leadId, serialNo };
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function findJobByLeadId(leadId: string, tenantId: string): Promise<Job | null> {
+  const r = await query(
+    `SELECT j.*, l.owner_id
+       FROM lead_jobs j JOIN leads l ON l.id = j.lead_id
+      WHERE j.lead_id = $1 AND j.tenant_id = $2 AND l.is_deleted = FALSE`,
+    [leadId, tenantId],
+  );
+  return r.rows[0] ? mapJob(r.rows[0]) : null;
+}
+
+/** Persist a state change plus any extra columns, and mirror the stage onto the lead. */
+export async function updateJobState(
+  leadId: string, tenantId: string, state: JobState, extra: Record<string, unknown> = {},
+): Promise<void> {
+  const allowed = ['qa_no', 'reject_reason', 'loss_reason', 'bdc_submitted_at', 'quotation_sent_at', 'decided_at'];
+  const cols = Object.keys(extra).filter((k) => allowed.includes(k));
+  const sets = ['stage = $3', 'status = $4', 'first_approver_id = $5', 'updated_at = NOW()',
+    ...cols.map((c, i) => `${c} = $${i + 6}`)];
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(
+      `UPDATE lead_jobs SET ${sets.join(', ')} WHERE lead_id = $1 AND tenant_id = $2`,
+      [leadId, tenantId, state.stage, state.status, state.firstApproverId, ...cols.map((c) => extra[c])],
+    );
+    await client.query(
+      'UPDATE leads SET sales_stage = $1, updated_at = NOW() WHERE id = $2 AND tenant_id = $3',
+      [state.stage, leadId, tenantId],
+    );
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function findActiveUserWithRole(userId: string, tenantId: string, role: string) {
+  const r = await query(
+    `SELECT id, display_name FROM users
+      WHERE id = $1 AND tenant_id = $2 AND role = $3 AND is_active = TRUE`,
+    [userId, tenantId, role],
+  );
+  return r.rows[0] ?? null;
+}

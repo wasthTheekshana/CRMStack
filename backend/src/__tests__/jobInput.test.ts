@@ -1,0 +1,63 @@
+import { validateNewJob, DIVISIONS } from '../lib/jobInput'
+
+const valid = {
+  companyName: 'Acme Ltd',
+  contactName: 'Nimal',
+  contactEmail: 'nimal@acme.lk',
+  contactPhone: '0771234567',
+  division: 'Janitorial',
+  omId: '00000000-0000-0000-0000-000000000001',
+  inquirySourceId: 'src_direct_call',
+  solution: 'Office cleaning',
+}
+
+describe('validateNewJob', () => {
+  it('accepts a complete input and trims strings', () => {
+    const r = validateNewJob({ ...valid, companyName: '  Acme Ltd  ' })
+    expect(r.ok).toBe(true)
+    if (r.ok) expect(r.value.companyName).toBe('Acme Ltd')
+  })
+
+  it.each(Object.keys(valid))('rejects a missing %s and names it', (field) => {
+    const body: Record<string, unknown> = { ...valid }
+    delete body[field]
+    const r = validateNewJob(body)
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.error).toContain(field)
+  })
+
+  it('rejects a blank-only string as missing', () => {
+    const r = validateNewJob({ ...valid, contactName: '   ' })
+    expect(r.ok).toBe(false)
+  })
+
+  it('rejects an unknown division', () => {
+    const r = validateNewJob({ ...valid, division: 'Plumbing' })
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.error).toContain('division')
+  })
+
+  it('accepts every listed division', () => {
+    for (const division of DIVISIONS) expect(validateNewJob({ ...valid, division }).ok).toBe(true)
+  })
+
+  it('rejects an email without @', () => {
+    const r = validateNewJob({ ...valid, contactEmail: 'nimal.acme.lk' })
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.error).toContain('contactEmail')
+  })
+
+  it('keeps an optional companyId and ignores unknown keys', () => {
+    const r = validateNewJob({ ...valid, companyId: 'abc', evil: 'x' })
+    expect(r.ok).toBe(true)
+    if (r.ok) {
+      expect(r.value.companyId).toBe('abc')
+      expect('evil' in r.value).toBe(false)
+    }
+  })
+
+  it('rejects a non-object body', () => {
+    expect(validateNewJob(null).ok).toBe(false)
+    expect(validateNewJob('x').ok).toBe(false)
+  })
+})
