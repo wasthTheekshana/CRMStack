@@ -51,6 +51,7 @@ import {
   isUsernameAvailable,
 } from '@/lib/api/collections'
 import { User } from '@/types'
+import { ROLES, ROLE_LABELS, type Role } from '@/lib/roles'
 import { cn } from '@/lib/utils/cn'
 import { usePlan } from '@/store/authStore'
 
@@ -66,16 +67,22 @@ export function TeamManagement() {
   const [showStatusConfirm, setShowStatusConfirm] = useState(false)
 
   // Form states
-  const [newUserForm, setNewUserForm] = useState({
+  const [newUserForm, setNewUserForm] = useState<{
+    username: string; email: string; password: string; displayName: string; role: Role
+  }>({
     username: '',
     email: '',
     password: '',
     displayName: '',
+    role: 'sales',
   })
-  const [editForm, setEditForm] = useState({
+  const [editForm, setEditForm] = useState<{
+    displayName: string; email: string; password: string; role: Role
+  }>({
     displayName: '',
     email: '',
     password: '',
+    role: 'sales',
   })
   const [selectedUser, setSelectedUser] = useState<User | null>(null)
   const [targetUserId, setTargetUserId] = useState<string>('')
@@ -150,10 +157,10 @@ export function TeamManagement() {
         username: newUserForm.username.toLowerCase(),
         displayName: newUserForm.displayName,
         password: newUserForm.password,
-        role: 'sales',
+        role: newUserForm.role,
       })
 
-      setNewUserForm({ username: '', email: '', password: '', displayName: '' })
+      setNewUserForm({ username: '', email: '', password: '', displayName: '', role: 'sales' })
       setShowAddDialog(false)
       await fetchData()
     } catch (err: unknown) {
@@ -191,16 +198,17 @@ export function TeamManagement() {
     setIsSubmitting(true)
     setError(null)
     try {
-      const payload: { displayName: string; email: string; password?: string } = {
+      const payload: { displayName: string; email: string; role: Role; password?: string } = {
         displayName: editForm.displayName.trim(),
         email: editForm.email.trim(),
+        role: editForm.role,
       }
       if (editForm.password) payload.password = editForm.password
 
       await updateUserProfile(selectedUser.uid, payload)
       setShowEditDialog(false)
       setSelectedUser(null)
-      setEditForm({ displayName: '', email: '', password: '' })
+      setEditForm({ displayName: '', email: '', password: '', role: 'sales' })
       await fetchData()
     } catch (err: unknown) {
       const msg = (err as Error).message || ''
@@ -387,6 +395,9 @@ export function TeamManagement() {
                       >
                         {user.isActive === false ? 'Inactive' : 'Active'}
                       </Badge>
+                      <Badge variant="outline" className="text-xs">
+                        {ROLE_LABELS[user.role] ?? user.role}
+                      </Badge>
                     </div>
                     <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
                       <span className="flex items-center gap-1">
@@ -408,7 +419,7 @@ export function TeamManagement() {
                     size="sm"
                     onClick={() => {
                       setSelectedUser(user)
-                      setEditForm({ displayName: user.displayName, email: user.email, password: '' })
+                      setEditForm({ displayName: user.displayName, email: user.email, password: '', role: user.role })
                       setError(null)
                       setShowEditDialog(true)
                     }}
@@ -539,6 +550,22 @@ export function TeamManagement() {
                 }
               />
             </div>
+            <div className="space-y-2">
+              <Label htmlFor="new-role">Role</Label>
+              <Select
+                value={newUserForm.role}
+                onValueChange={(v) => setNewUserForm({ ...newUserForm, role: v as Role })}
+              >
+                <SelectTrigger id="new-role">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {ROLES.map((r) => (
+                    <SelectItem key={r} value={r}>{ROLE_LABELS[r]}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
           <DialogFooter>
             <Button
@@ -546,7 +573,7 @@ export function TeamManagement() {
               onClick={() => {
                 setShowAddDialog(false)
                 setError(null)
-                setNewUserForm({ username: '', email: '', password: '', displayName: '' })
+                setNewUserForm({ username: '', email: '', password: '', displayName: '', role: 'sales' })
               }}
             >
               Cancel
@@ -605,6 +632,22 @@ export function TeamManagement() {
                 onChange={(e) => setEditForm({ ...editForm, password: e.target.value })}
               />
               <p className="text-xs text-muted-foreground">Min 8 characters if changing</p>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="edit-role">Role</Label>
+              <Select
+                value={editForm.role}
+                onValueChange={(v) => setEditForm({ ...editForm, role: v as Role })}
+              >
+                <SelectTrigger id="edit-role">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {ROLES.map((r) => (
+                    <SelectItem key={r} value={r}>{ROLE_LABELS[r]}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
           </div>
           <DialogFooter>

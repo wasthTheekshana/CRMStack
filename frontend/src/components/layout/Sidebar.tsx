@@ -16,6 +16,7 @@ import {
   CalendarRange,
   Trash2,
   Activity,
+  ScrollText,
 } from 'lucide-react'
 import { cn } from '@/lib/utils/cn'
 import { useAuthStore, useIsAdmin } from '@/store/authStore'
@@ -149,6 +150,11 @@ export function Sidebar({ collapsed, onToggle, isMobile, onCloseMobile }: Sideba
       to: '/workspace-settings',
       icon: <Settings className="h-5 w-5 flex-shrink-0" />,
       label: 'Workspace Settings',
+    },
+    {
+      to: '/audit-log',
+      icon: <ScrollText className="h-5 w-5 flex-shrink-0" />,
+      label: 'Audit Log',
     },
   ]
 

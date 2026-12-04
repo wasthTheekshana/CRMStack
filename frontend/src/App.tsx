@@ -17,6 +17,7 @@ import { TeamActivity } from '@/pages/admin/TeamActivity'
 import { TeamManagement } from '@/pages/admin/TeamManagement'
 import { QuarterlyTargets } from '@/pages/admin/QuarterlyTargets'
 import { WorkspaceSettings } from '@/pages/admin/WorkspaceSettings'
+import { AuditLog } from '@/pages/admin/AuditLog'
 import { PipelinePage } from '@/pages/shared/PipelinePage'
 import { AnalyticsPage } from '@/pages/shared/AnalyticsPage'
 import { LeadsPage } from '@/pages/shared/LeadsPage'
@@ -129,6 +130,14 @@ function App() {
           element={
             <RoleGuard allowedRoles={['admin']}>
               <WorkspaceSettings />
+            </RoleGuard>
+          }
+        />
+        <Route
+          path="audit-log"
+          element={
+            <RoleGuard allowedRoles={['admin']}>
+              <AuditLog />
             </RoleGuard>
           }
         />

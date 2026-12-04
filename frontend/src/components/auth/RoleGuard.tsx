@@ -1,9 +1,10 @@
 import { Navigate } from 'react-router-dom'
 import { useAuthStore } from '@/store/authStore'
+import type { Role } from '@/lib/roles'
 
 interface RoleGuardProps {
   children: React.ReactNode
-  allowedRoles: ('admin' | 'sales')[]
+  allowedRoles: Role[]
   fallback?: React.ReactNode
 }
 

@@ -1,3 +1,5 @@
+import type { Role } from '@/lib/roles'
+
 // PostgreSQL returns dates as ISO strings — no Firebase Timestamp needed
 export type ISODateString = string
 
@@ -7,7 +9,7 @@ export interface User {
   id?: string
   email: string
   username: string
-  role: 'admin' | 'sales'
+  role: Role
   displayName: string
   isActive: boolean
   createdAt?: ISODateString

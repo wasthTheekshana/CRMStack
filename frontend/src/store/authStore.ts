@@ -2,13 +2,14 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { apiFetch } from '@/config/api'
 import { User } from '@/types'
+import type { Role } from '@/lib/roles'
 
 interface AuthUser {
   id:           string
   email:        string
   username:     string
   displayName:  string
-  role:         'admin' | 'sales'
+  role:         Role
   isActive:     boolean
   tenantId:     string
   plan:         string
