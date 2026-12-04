@@ -27,7 +27,7 @@ export async function notifySafe(params: {
   try { await createNotification(params); } catch (err) { console.error('[jobs] notify failed:', err); }
 }
 
-function jobVisibleTo(req: Request, job: Job): boolean {
+export function jobVisibleTo(req: Request, job: Job): boolean {
   return canSeeJob(req.user!.role, req.user!.userId, job);
 }
 
@@ -36,7 +36,7 @@ const ACTIONS: readonly JobAction[] = [
   'approve', 'request_revision', 'send_quotation', 'award', 'lose', 'add_price',
 ];
 
-async function notifyTargets(job: Job, targets: NotifyTarget[], title: string, actorId: string) {
+export async function notifyTargets(job: Job, targets: NotifyTarget[], title: string, actorId: string) {
   for (const target of targets) {
     let ids: string[] = [];
     if (target === 'om') ids = [job.omId];

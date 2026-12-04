@@ -15,6 +15,8 @@ import {
 import { findUserByIdInTenant } from '../models/userModel';
 import { findJobByLeadId } from '../models/jobModel';
 import { canSeeJob } from '../lib/jobVisibility';
+import { lockedFieldChange } from '../lib/regularWorkflow';
+import { canViewPrice, redactLead } from '../lib/pricing';
 import {
   notifyLeadAssigned,
   notifyLeadStageChanged,
@@ -157,8 +159,11 @@ function mapLegacyFieldsToCustom(body: Record<string, unknown>): Record<string, 
 
 export async function listLeads(req: Request, res: Response) {
   try {
-    const leads = await findAllLeads(req.user!.userId, req.user!.tenantId, req.user!.role);
-    res.json(leads);
+    const { userId, tenantId, role } = req.user!;
+    const leads = await findAllLeads(userId, tenantId, role);
+    // Prices on job leads are hidden from roles that may not see them (defense in depth:
+    // the amount is never stored on the lead, but nothing here should ever leak it).
+    res.json(leads.map((l) => (l.jobStage ? redactLead(l, canViewPrice(role, l.jobStage)) : l)));
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Server error' });
@@ -187,7 +192,7 @@ export async function getLead(req: Request, res: Response) {
     } else if (!seesAllRecords(role) && lead.ownerId !== userId) {
       res.status(403).json({ error: 'Access denied' }); return;
     }
-    res.json(lead);
+    res.json(job ? redactLead(lead, canViewPrice(role, job.stage)) : lead);
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Server error' });
@@ -357,6 +362,13 @@ export async function updateLeadHandler(req: Request, res: Response) {
       res.status(403).json({ error: 'Access denied' }); return;
     }
 
+    // Job leads: stage and price belong to the workflow, never to a generic edit.
+    const existingJob = await findJobByLeadId(req.params.id, req.user!.tenantId);
+    if (existingJob) {
+      const locked = lockedFieldChange(existingLead, { salesStage, estimatedRevenue });
+      if (locked) { res.status(400).json({ error: locked }); return; }
+    }
+
     // Non-admins cannot reassign lead ownership — silently ignore any ownerId/ownerEmail
     // they send (frontend always includes the full lead object, including current owner)
     const resolvedOwnerId    = req.user!.role === 'admin' ? ownerId    : undefined;
@@ -457,7 +469,7 @@ export async function updateLeadHandler(req: Request, res: Response) {
       });
     }
 
-    res.json(lead);
+    res.json(existingJob ? redactLead(lead, canViewPrice(req.user!.role, existingJob.stage)) : lead);
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Server error' });
@@ -623,6 +635,10 @@ export async function bulkUpdateLeads(req: Request, res: Response) {
       const ownerId = await getLeadOwnerId(id, tenantId)
       if (!ownerId) { results.push({ id, ok: false }); continue }
       if (role !== 'admin' && ownerId !== userId) { results.push({ id, ok: false }); continue }
+      // A job's stage is controlled by its workflow; skip job leads on a bulk stage move.
+      if (update.salesStage !== undefined && await findJobByLeadId(id, tenantId)) {
+        results.push({ id, ok: false }); continue
+      }
       await updateLead(id, tenantId, update)
       results.push({ id, ok: true })
     }

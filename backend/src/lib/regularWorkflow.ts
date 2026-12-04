@@ -115,6 +115,23 @@ const RULES: Rule[] = [
   },
 ]
 
+/**
+ * On a job lead, stage and price are owned by the workflow (actions and the price
+ * endpoint). Returns an error message when a generic lead edit tries to change them.
+ */
+export function lockedFieldChange(
+  existing: { salesStage: unknown; estimatedRevenue: unknown },
+  incoming: { salesStage?: unknown; estimatedRevenue?: unknown },
+): string | null {
+  if (incoming.salesStage !== undefined && incoming.salesStage !== existing.salesStage) {
+    return 'The stage of a job is controlled by its workflow and cannot be edited directly'
+  }
+  if (incoming.estimatedRevenue !== undefined && Number(incoming.estimatedRevenue) !== Number(existing.estimatedRevenue)) {
+    return 'The price of a job is managed through price versions and cannot be edited directly'
+  }
+  return null
+}
+
 const STAGE_STYLE: Record<string, { color: string; probability: number }> = {
   'Inquiry Received':   { color: '#F97316', probability: 10 },
   'Site Survey':        { color: '#3B82F6', probability: 20 },

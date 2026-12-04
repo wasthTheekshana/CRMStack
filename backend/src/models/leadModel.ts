@@ -17,6 +17,7 @@ export const mapLead = (row: Record<string, unknown>) => ({
   ownerEmail:       row.owner_email,
   tenantId:         row.tenant_id,
   customFields:     row.custom_fields ?? {},
+  jobStage:         (row.job_stage as string | undefined) ?? null,
   isDeleted:        row.is_deleted,
   deletedAt:        row.deleted_at,
   createdAt:        row.created_at,

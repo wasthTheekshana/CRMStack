@@ -1,4 +1,23 @@
-import { REGULAR_STAGES, regularStageConfig, applyAction, fieldsSetByAction, JobState, ActionFacts, ActionInput, JobAction } from '../lib/regularWorkflow'
+import { REGULAR_STAGES, regularStageConfig, lockedFieldChange, applyAction, fieldsSetByAction, JobState, ActionFacts, ActionInput, JobAction } from '../lib/regularWorkflow'
+
+describe('lockedFieldChange', () => {
+  const existing = { salesStage: 'Costing', estimatedRevenue: 0 }
+  it('refuses a stage change on a job lead', () => {
+    expect(lockedFieldChange(existing, { salesStage: 'Awarded' })).toMatch(/stage/i)
+  })
+  it('refuses a revenue change on a job lead', () => {
+    expect(lockedFieldChange(existing, { estimatedRevenue: 5000 })).toMatch(/price/i)
+  })
+  it('allows echoing unchanged values (a full-form save)', () => {
+    expect(lockedFieldChange(existing, { salesStage: 'Costing', estimatedRevenue: 0 })).toBeNull()
+  })
+  it('allows edits that touch neither field', () => {
+    expect(lockedFieldChange(existing, {})).toBeNull()
+  })
+  it('treats a numeric string equal to the stored value as unchanged', () => {
+    expect(lockedFieldChange(existing, { estimatedRevenue: '0' as unknown as number })).toBeNull()
+  })
+})
 
 describe('regularStageConfig', () => {
   const cfg = regularStageConfig()

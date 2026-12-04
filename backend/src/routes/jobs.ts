@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { requireAuth } from '../middleware/auth';
 import { validateUUIDParam } from '../middleware/validateUUID';
+import { listPrices, addPrice } from '../controllers/priceController';
 import { createRegularJob, getJob, actOnJob, seedRegularStages } from '../controllers/jobController';
 
 const router = Router();
@@ -8,6 +9,8 @@ const router = Router();
 router.post('/regular',             requireAuth, createRegularJob);
 router.post('/regular/seed-stages', requireAuth, seedRegularStages);
 router.post('/:leadId/actions',     requireAuth, validateUUIDParam('leadId'), actOnJob);
+router.get('/:leadId/prices',       requireAuth, validateUUIDParam('leadId'), listPrices);
+router.post('/:leadId/prices',      requireAuth, validateUUIDParam('leadId'), addPrice);
 router.get('/:leadId',   requireAuth, validateUUIDParam('leadId'), getJob);
 
 export default router;

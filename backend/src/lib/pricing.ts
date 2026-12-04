@@ -1,0 +1,79 @@
+/**
+ * Price visibility and validation rules. Pure.
+ * Assumptions A1 (rate editor) and A4 (who sees price) live here so a
+ * different AES answer changes one function.
+ */
+import type { Role } from './permissions'
+
+export const MAX_PRICE_VERSIONS = 10
+
+/** A1: controllers (and admin) add rates. */
+export function canEditPrice(role: Role): boolean {
+  return role === 'controller' || role === 'admin'
+}
+
+const SALES_VISIBLE_STAGES = ['Quotation Dispatch', 'Client Follow-Up', 'Awarded', 'Lost']
+
+/** A4: admin/controller/approver always; sales once the quote can go out; om and legal never. */
+export function canViewPrice(role: Role, stage: string): boolean {
+  if (role === 'admin' || role === 'controller' || role === 'approver') return true
+  if (role === 'sales') return SALES_VISIBLE_STAGES.includes(stage)
+  return false
+}
+
+export interface NewPrice {
+  amount:           number
+  reasonId?:        string
+  notes?:           string
+  clientRequestAt?: Date
+}
+
+const MAX_NOTES = 2000
+
+export function validateNewPrice(
+  body: unknown,
+  versionCount: number,
+  validReasonIds: string[],
+): { ok: true; value: NewPrice } | { ok: false; error: string } {
+  if (typeof body !== 'object' || body === null) return { ok: false, error: 'Invalid request body' }
+  const src = body as Record<string, unknown>
+
+  if (versionCount >= MAX_PRICE_VERSIONS) {
+    return { ok: false, error: `A job can have at most ${MAX_PRICE_VERSIONS} price versions` }
+  }
+
+  const amount = src.amount
+  if (typeof amount !== 'number' || !Number.isFinite(amount) || amount < 0) {
+    return { ok: false, error: 'amount must be a number of zero or more' }
+  }
+  if (Math.abs(amount * 100 - Math.round(amount * 100)) > 1e-6) {
+    return { ok: false, error: 'amount can have at most 2 decimal places' }
+  }
+
+  let reasonId: string | undefined
+  if (versionCount >= 1) {
+    reasonId = typeof src.reasonId === 'string' ? src.reasonId : undefined
+    if (!reasonId) return { ok: false, error: 'A revision reason is required for every price after the first' }
+    if (!validReasonIds.includes(reasonId)) return { ok: false, error: 'Unknown revision reason' }
+  }
+
+  let notes: string | undefined
+  if (typeof src.notes === 'string' && src.notes.trim()) {
+    notes = src.notes.trim()
+    if (notes.length > MAX_NOTES) return { ok: false, error: `notes must be at most ${MAX_NOTES} characters` }
+  }
+
+  let clientRequestAt: Date | undefined
+  if (src.clientRequestAt !== undefined && src.clientRequestAt !== null && src.clientRequestAt !== '') {
+    const d = new Date(String(src.clientRequestAt))
+    if (Number.isNaN(d.getTime())) return { ok: false, error: 'clientRequestAt is not a valid date' }
+    clientRequestAt = d
+  }
+
+  return { ok: true, value: { amount, ...(reasonId ? { reasonId } : {}), ...(notes ? { notes } : {}), ...(clientRequestAt ? { clientRequestAt } : {}) } }
+}
+
+/** Copy of a lead with its amount hidden when the viewer may not see prices. */
+export function redactLead<T extends { estimatedRevenue?: unknown }>(lead: T, canView: boolean): T {
+  return canView ? lead : { ...lead, estimatedRevenue: null }
+}
