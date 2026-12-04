@@ -1,4 +1,5 @@
 import { query } from '../config/db';
+import { Role } from '../lib/permissions';
 
 // ─── Row → Client mapper ──────────────────────────────────────────────────────
 export const mapUser = (u: Record<string, unknown>) => ({
@@ -36,9 +37,11 @@ export async function findSalesUsers(tenantId: string) {
 
 // Lightweight check used by requireAuth so a deactivated user's existing JWT
 // stops working immediately instead of remaining valid until it expires.
-export async function isUserActive(id: string): Promise<boolean> {
-  const result = await query('SELECT is_active FROM users WHERE id = $1', [id]);
-  return result.rows[0]?.is_active === true;
+export async function findUserAuthState(id: string): Promise<{ isActive: boolean; role: Role } | null> {
+  const result = await query('SELECT is_active, role FROM users WHERE id = $1', [id]);
+  const row = result.rows[0];
+  if (!row) return null;
+  return { isActive: row.is_active === true, role: row.role as Role };
 }
 
 export async function findUserById(id: string) {

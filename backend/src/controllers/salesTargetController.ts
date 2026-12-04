@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import { seesAllRecords } from '../lib/permissions';
 import { findAllTargets, upsertTarget, updateTarget, removeTarget } from '../models/salesTargetModel';
 
 export async function listTargets(req: Request, res: Response) {
@@ -17,8 +18,8 @@ export async function createTargetHandler(req: Request, res: Response) {
     res.status(400).json({ error: 'year and month required' });
     return;
   }
-  const actualOwnerId    = req.user!.role === 'sales' ? req.user!.userId : (ownerId || req.user!.userId);
-  const actualOwnerEmail = req.user!.role === 'sales' ? req.user!.email  : (ownerEmail || req.user!.email);
+  const actualOwnerId    = !seesAllRecords(req.user!.role) ? req.user!.userId : (ownerId || req.user!.userId);
+  const actualOwnerEmail = !seesAllRecords(req.user!.role) ? req.user!.email  : (ownerEmail || req.user!.email);
   try {
     const result = await upsertTarget({
       year, month,

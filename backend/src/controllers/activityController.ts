@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import { seesAllRecords } from '../lib/permissions';
 import { findAllActivities, findActivitiesByLead, createActivity, updateActivity } from '../models/activityModel';
 import { getLeadOwnerId } from '../models/leadModel';
 
@@ -59,7 +60,7 @@ export async function listActivities(req: Request, res: Response) {
 export async function listActivitiesByLead(req: Request, res: Response) {
   try {
     // Sales users may only see activities for leads they own; admins see all.
-    if (req.user!.role === 'sales') {
+    if (!seesAllRecords(req.user!.role)) {
       const ownerId = await getLeadOwnerId(req.params.leadId, req.user!.tenantId);
       if (ownerId !== req.user!.userId) { res.status(403).json({ error: 'Access denied' }); return; }
     }

@@ -1,11 +1,12 @@
 import { Request, Response } from 'express';
+import { seesAllRecords } from '../lib/permissions';
 import { findSettingsByUserId, upsertSettings } from '../models/settingsModel';
 import { findUserByIdInTenant } from '../models/userModel';
 
 async function assertTenantOwnership(req: Request, res: Response): Promise<boolean> {
   const { userId } = req.params;
   if (userId === req.user!.userId) return true;
-  if (req.user!.role === 'sales') {
+  if (!seesAllRecords(req.user!.role)) {
     res.status(403).json({ error: 'Access denied' });
     return false;
   }

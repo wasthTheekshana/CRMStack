@@ -8,6 +8,7 @@ import {
   mapUser,
 } from '../models/userModel';
 import { pool, query } from '../config/db';
+import { isRole } from '../lib/permissions';
 import {
   notifyTeamMemberAdded,
   notifyUserDeactivated,
@@ -53,6 +54,10 @@ export async function createUserHandler(req: Request, res: Response) {
   }
   if (typeof password !== 'string' || password.length < 8 || password.length > 128) {
     res.status(400).json({ error: 'Password must be between 8 and 128 characters' });
+    return;
+  }
+  if (role !== undefined && !isRole(role)) {
+    res.status(400).json({ error: 'Invalid role' });
     return;
   }
   // Hash before acquiring the DB lock — bcrypt is CPU-bound, not DB-bound
@@ -125,6 +130,10 @@ export async function updateUserHandler(req: Request, res: Response) {
   const { displayName, email, role, isActive, password } = req.body;
   if (password !== undefined && (typeof password !== 'string' || password.length < 8 || password.length > 128)) {
     res.status(400).json({ error: 'Password must be between 8 and 128 characters' });
+    return;
+  }
+  if (role !== undefined && role !== null && !isRole(role)) {
+    res.status(400).json({ error: 'Invalid role' });
     return;
   }
   // Hash before acquiring the DB lock — bcrypt is CPU-bound, not DB-bound

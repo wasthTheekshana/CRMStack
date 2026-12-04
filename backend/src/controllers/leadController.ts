@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import { seesAllRecords } from '../lib/permissions';
 import {
   findAllLeads,
   findDeletedLeads,
@@ -169,7 +170,7 @@ export async function getLead(req: Request, res: Response) {
   try {
     const lead = await findLeadById(req.params.id, req.user!.tenantId);
     if (!lead) { res.status(404).json({ error: 'Lead not found' }); return; }
-    if (req.user!.role === 'sales' && lead.ownerId !== req.user!.userId) {
+    if (!seesAllRecords(req.user!.role) && lead.ownerId !== req.user!.userId) {
       res.status(403).json({ error: 'Access denied' }); return;
     }
     res.json(lead);
@@ -197,8 +198,8 @@ export async function createLeadHandler(req: Request, res: Response) {
     return;
   }
 
-  const actualOwnerId    = req.user!.role === 'sales' ? req.user!.userId : (ownerId || req.user!.userId);
-  const actualOwnerEmail = req.user!.role === 'sales' ? req.user!.email  : (ownerEmail || req.user!.email);
+  const actualOwnerId    = !seesAllRecords(req.user!.role) ? req.user!.userId : (ownerId || req.user!.userId);
+  const actualOwnerEmail = !seesAllRecords(req.user!.role) ? req.user!.email  : (ownerEmail || req.user!.email);
 
   if (companyId) {
     try {
@@ -334,7 +335,7 @@ export async function updateLeadHandler(req: Request, res: Response) {
     const existingLead = await findLeadById(req.params.id, req.user!.tenantId);
     if (!existingLead) { res.status(404).json({ error: 'Lead not found' }); return; }
 
-    if (req.user!.role === 'sales' && existingLead.ownerId !== req.user!.userId) {
+    if (!seesAllRecords(req.user!.role) && existingLead.ownerId !== req.user!.userId) {
       res.status(403).json({ error: 'Access denied' }); return;
     }
 
@@ -438,7 +439,7 @@ export async function updateLeadHandler(req: Request, res: Response) {
 
 export async function deleteLeadHandler(req: Request, res: Response) {
   try {
-    if (req.user!.role === 'sales') {
+    if (!seesAllRecords(req.user!.role)) {
       const existingOwnerId = await getLeadOwnerId(req.params.id, req.user!.tenantId);
       if (existingOwnerId !== req.user!.userId) { res.status(403).json({ error: 'Access denied' }); return; }
     }

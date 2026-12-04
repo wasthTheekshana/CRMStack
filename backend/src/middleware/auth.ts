@@ -1,12 +1,13 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { getTenantStatus } from '../models/tenantModel';
-import { isUserActive } from '../models/userModel';
+import { findUserAuthState } from '../models/userModel';
+import { Role } from '../lib/permissions';
 
 export interface AuthPayload {
   userId:   string;
   tenantId: string;
-  role:     'admin' | 'sales';
+  role:     Role;
   email:    string;
   plan:     string;
 }
@@ -53,15 +54,28 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
 
     // Enforce account deactivation immediately: a deactivated user must not be
     // able to keep using a JWT that was issued before they were deactivated.
-    if (!(await isUserActive(payload.userId))) {
+    const authState = await findUserAuthState(payload.userId);
+    if (!authState || !authState.isActive) {
       res.status(403).json({ error: 'ACCOUNT_DEACTIVATED', message: 'Your account has been deactivated.' });
       return;
     }
+    // Role comes from the database, not the token, so a role change applies on the next request.
+    req.user.role = authState.role;
 
     next();
   } catch {
     res.status(401).json({ error: 'Invalid or expired token' });
   }
+}
+
+export function requireRole(...roles: Role[]) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    if (!req.user || !roles.includes(req.user.role)) {
+      res.status(403).json({ error: 'Access denied' });
+      return;
+    }
+    next();
+  };
 }
 
 export function requireAdmin(req: Request, res: Response, next: NextFunction) {
