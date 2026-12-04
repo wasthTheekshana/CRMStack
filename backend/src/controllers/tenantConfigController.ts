@@ -8,6 +8,13 @@ import {
 } from '../models/tenantConfigModel';
 import { renameLeadStage, renameLeadSolution } from '../models/leadModel';
 import { detectCircularRefs } from '../utils/formulaEngine';
+import { recordAudit, diffFields, actorOf } from '../lib/audit';
+
+// Config sections whose changes are written to the audit log.
+const AUDITED_CONFIG_KEYS = [
+  'salesStages', 'solutions', 'customFields', 'visibleFields',
+  'fieldGroups', 'dashboardWidgets', 'coreFieldVisibility', 'branding',
+] as const;
 
 /** GET /api/tenant/config — returns the config for the requesting tenant */
 export async function getConfig(req: Request, res: Response) {
@@ -129,10 +136,19 @@ export async function updateConfig(req: Request, res: Response) {
       }
     }
 
+    const before = await findConfigByTenantId(tenantId);
     const config = await upsertConfig(tenantId, {
       salesStages, solutions, customFields, visibleFields,
       fieldGroups, dashboardWidgets, coreFieldVisibility, branding,
     });
+    const clip = (v: string | null) => (v !== null && v.length > 2000 ? v.slice(0, 2000) : v);
+    void recordAudit(
+      diffFields((before ?? {}) as unknown as Record<string, unknown>, config as unknown as Record<string, unknown>, AUDITED_CONFIG_KEYS)
+        .map((c) => ({
+          ...actorOf(req), entityType: 'tenant_config', entityId: tenantId, action: 'update' as const,
+          field: c.field, oldValue: clip(c.oldValue), newValue: clip(c.newValue),
+        }))
+    );
     res.json(config);
   } catch (err) {
     console.error(err);

@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { seesAllRecords } from '../lib/permissions';
+import { recordAudit, diffFields, actorOf } from '../lib/audit';
 import {
   findAllLeads,
   findDeletedLeads,
@@ -24,6 +25,12 @@ import { FieldConfig, findConfigByTenantId } from '../models/tenantConfigModel';
 import { findCompanyById, findOrCreateCompany } from '../models/companyModel';
 import { pool } from '../config/db';
 import { evaluateFormula, topologicalSort } from '../utils/formulaEngine';
+
+// Lead fields whose changes are written to the audit log (remarks / HO update live in customFields).
+const AUDITED_LEAD_FIELDS = [
+  'companyName', 'companyId', 'solution', 'salesStage', 'estimatedRevenue',
+  'probability', 'position', 'ownerId', 'customFields',
+] as const;
 
 const MAX_STR      = 500;   // short fields: names, stages, emails
 const MAX_TEXT     = 5000;  // free-text fields: remarks, hoUpdate
@@ -311,6 +318,10 @@ export async function createLeadHandler(req: Request, res: Response) {
       })
     }
 
+    void recordAudit({
+      ...actorOf(req), entityType: 'lead', entityId: lead.id as string, action: 'create',
+      field: 'companyName', newValue: lead.companyName as string,
+    });
     void notifyLeadAssigned({
       tenantId:    req.user!.tenantId,
       assigneeId:  lead.ownerId as string,
@@ -398,6 +409,15 @@ export async function updateLeadHandler(req: Request, res: Response) {
     });
     if (!lead) { res.status(404).json({ error: 'Lead not found' }); return; }
 
+    void recordAudit(
+      diffFields(existingLead as Record<string, unknown>, lead as Record<string, unknown>, AUDITED_LEAD_FIELDS)
+        .map((c) => ({
+          ...actorOf(req), entityType: 'lead', entityId: lead.id as string,
+          action: c.field === 'salesStage' ? 'status_change' as const : 'update' as const,
+          field: c.field, oldValue: c.oldValue, newValue: c.newValue,
+        }))
+    );
+
     const newOwnerId = lead.ownerId   as string;
     const newStage   = lead.salesStage as string;
     const oldOwnerId = existingLead.ownerId   as string;
@@ -446,6 +466,10 @@ export async function deleteLeadHandler(req: Request, res: Response) {
     const existingLead = await findLeadById(req.params.id, req.user!.tenantId);
     await softDeleteLead(req.params.id, req.user!.tenantId);
     if (existingLead) {
+      void recordAudit({
+        ...actorOf(req), entityType: 'lead', entityId: existingLead.id as string, action: 'delete',
+        field: 'companyName', oldValue: existingLead.companyName as string,
+      });
       void notifyLeadDeleted({
         tenantId:    req.user!.tenantId,
         assigneeId:  existingLead.ownerId as string,
@@ -464,6 +488,10 @@ export async function restoreLeadHandler(req: Request, res: Response) {
   try {
     const lead = await restoreLead(req.params.id, req.user!.tenantId);
     if (!lead) { res.status(404).json({ error: 'Lead not found' }); return; }
+    void recordAudit({
+      ...actorOf(req), entityType: 'lead', entityId: lead.id as string, action: 'update',
+      field: 'isDeleted', oldValue: 'true', newValue: 'false',
+    });
     void notifyLeadRestored({
       tenantId:    req.user!.tenantId,
       assigneeId:  lead.ownerId as string,
@@ -508,6 +536,10 @@ export async function reassignLeadHandler(req: Request, res: Response) {
       res.status(404).json({ error: 'Lead not found' }); return;
     }
 
+    void recordAudit({
+      ...actorOf(req), entityType: 'lead', entityId: id, action: 'update',
+      field: 'ownerId', oldValue: existing.ownerId as string, newValue: newOwner.id as string,
+    });
     void notifyLeadAssigned({
       tenantId:    req.user!.tenantId,
       assigneeId:  newOwner.id  as string,

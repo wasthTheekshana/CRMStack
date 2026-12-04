@@ -1,4 +1,10 @@
+import type { Request } from 'express';
 import { insertAuditRows, AuditInsert } from '../models/auditModel';
+
+/** Who is acting, taken from the authenticated request (email stands in for a display name). */
+export function actorOf(req: Request): { tenantId: string; userId: string; userName: string } {
+  return { tenantId: req.user!.tenantId, userId: req.user!.userId, userName: req.user!.email };
+}
 
 export interface AuditEntry {
   tenantId:   string;

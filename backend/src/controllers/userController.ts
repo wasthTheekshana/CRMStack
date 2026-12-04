@@ -9,6 +9,7 @@ import {
 } from '../models/userModel';
 import { pool, query } from '../config/db';
 import { isRole } from '../lib/permissions';
+import { recordAudit, diffFields, actorOf } from '../lib/audit';
 import {
   notifyTeamMemberAdded,
   notifyUserDeactivated,
@@ -102,6 +103,11 @@ export async function createUserHandler(req: Request, res: Response) {
     const createdUser = mapUser(insertResult.rows[0]);
     await client.query('COMMIT');
 
+    void recordAudit([
+      { ...actorOf(req), entityType: 'user', entityId: createdUser.id as string, action: 'create', field: 'email', newValue: createdUser.email as string },
+      { ...actorOf(req), entityType: 'user', entityId: createdUser.id as string, action: 'create', field: 'role',  newValue: createdUser.role as string },
+    ]);
+
     const adminResult = await query(
       `SELECT id FROM users WHERE tenant_id = $1 AND role = 'admin' AND is_active = TRUE`,
       [req.user!.tenantId]
@@ -143,7 +149,7 @@ export async function updateUserHandler(req: Request, res: Response) {
     await client.query('BEGIN');
     // Verify target user exists and belongs to the requester's tenant
     const userResult = await client.query(
-      'SELECT id, is_active, tenant_id FROM users WHERE id = $1',
+      'SELECT id, is_active, tenant_id, role, email, display_name FROM users WHERE id = $1',
       [req.params.id]
     );
     if (!userResult.rows[0]) {
@@ -209,6 +215,22 @@ export async function updateUserHandler(req: Request, res: Response) {
     );
     const updatedUser = mapUser(updateResult.rows[0]);
     await client.query('COMMIT');
+
+    // Only an allowlist is diffed, so the password hash can never reach the audit log.
+    const userChanges = diffFields(
+      { role: targetUser.role, isActive: targetUser.is_active, displayName: targetUser.display_name, email: targetUser.email },
+      updatedUser as Record<string, unknown>,
+      ['role', 'isActive', 'displayName', 'email'],
+    );
+    void recordAudit([
+      ...userChanges.map((c) => ({
+        ...actorOf(req), entityType: 'user', entityId: req.params.id, action: 'update' as const,
+        field: c.field, oldValue: c.oldValue, newValue: c.newValue,
+      })),
+      ...(passwordHash
+        ? [{ ...actorOf(req), entityType: 'user', entityId: req.params.id, action: 'update' as const, field: 'password_reset' }]
+        : []),
+    ]);
 
     if (isActive === false && targetUser.is_active === true) {
       const adminResult = await query(
