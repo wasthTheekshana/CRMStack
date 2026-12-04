@@ -1,4 +1,38 @@
-import { REGULAR_STAGES, regularStageConfig, lockedFieldChange, applyAction, fieldsSetByAction, JobState, ActionFacts, ActionInput, JobAction } from '../lib/regularWorkflow'
+import { REGULAR_STAGES, regularStageConfig, lockedFieldChange, allowedActionsFor, applyAction, fieldsSetByAction, JobState, ActionFacts, ActionInput, JobAction } from '../lib/regularWorkflow'
+
+describe('allowedActionsFor', () => {
+  it('sales at Quotation Dispatch may only send the quotation', () => {
+    expect(allowedActionsFor(st('Quotation Dispatch', 'Ready to Send'), 'sales', 'u1')).toEqual(['send_quotation'])
+  })
+  it('om at Site Survey may only schedule the visit', () => {
+    expect(allowedActionsFor(st('Site Survey', 'Pending BDC'), 'om', 'u1')).toEqual(['schedule_site_visit'])
+  })
+  it('sales at Site Survey may reject or submit the BDC', () => {
+    expect(allowedActionsFor(st('Site Survey', 'Pending BDC'), 'sales', 'u1')).toEqual(['reject', 'submit_bdc'])
+  })
+  it('controller at Pending Costing may start costing or add a price', () => {
+    expect(allowedActionsFor(st('Costing', 'Pending Costing'), 'controller', 'u1')).toEqual(['start_costing', 'add_price'])
+  })
+  it('the first approver may only request a revision at the GM step', () => {
+    expect(allowedActionsFor(st('Rate Approval', 'Pending GM Approval', 'a1'), 'approver', 'a1')).toEqual(['request_revision'])
+  })
+  it('a different approver may approve or request a revision at the GM step', () => {
+    expect(allowedActionsFor(st('Rate Approval', 'Pending GM Approval', 'a1'), 'approver', 'a2'))
+      .toEqual(['approve', 'request_revision'])
+  })
+  it('admin at Client Follow-Up may award or lose', () => {
+    expect(allowedActionsFor(st('Client Follow-Up', 'Awaiting Confirmation'), 'admin', 'u1'))
+      .toEqual(expect.arrayContaining(['award', 'lose']))
+  })
+  it('om and legal get nothing at Costing; terminal jobs offer nothing', () => {
+    expect(allowedActionsFor(st('Costing', 'In Progress'), 'om', 'u1')).toEqual([])
+    expect(allowedActionsFor(st('Costing', 'In Progress'), 'legal', 'u1')).toEqual([])
+    expect(allowedActionsFor(st('Awarded', 'Awarded'), 'admin', 'u1')).toEqual([])
+  })
+  it('reject is offered from Site Survey (jobs are created there)', () => {
+    ok(st('Site Survey', 'Pending BDC'), 'reject', inp('sales', { reason: 'Not viable' }))
+  })
+})
 
 describe('lockedFieldChange', () => {
   const existing = { salesStage: 'Costing', estimatedRevenue: 0 }

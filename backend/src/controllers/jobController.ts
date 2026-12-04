@@ -5,10 +5,11 @@ import { findCompanyById, findOrCreateCompany } from '../models/companyModel';
 import { findLeadById } from '../models/leadModel';
 import { createNotification } from '../models/notificationModel';
 import {
-  applyAction, fieldsSetByAction, regularStageConfig, REGULAR_STAGES,
+  ACTIONS, allowedActionsFor, applyAction, fieldsSetByAction, regularStageConfig, REGULAR_STAGES,
   JobAction, NotifyTarget,
 } from '../lib/regularWorkflow';
 import { canSeeJob } from '../lib/jobVisibility';
+import { canViewPrice } from '../lib/pricing';
 import { upsertConfig } from '../models/tenantConfigModel';
 import { countAttachmentsByCategory } from '../models/attachmentModel';
 import { countVersions } from '../models/priceModel';
@@ -30,11 +31,6 @@ export async function notifySafe(params: {
 export function jobVisibleTo(req: Request, job: Job): boolean {
   return canSeeJob(req.user!.role, req.user!.userId, job);
 }
-
-const ACTIONS: readonly JobAction[] = [
-  'reject', 'schedule_site_visit', 'submit_bdc', 'start_costing', 'complete_costing',
-  'approve', 'request_revision', 'send_quotation', 'award', 'lose', 'add_price',
-];
 
 export async function notifyTargets(job: Job, targets: NotifyTarget[], title: string, actorId: string) {
   for (const target of targets) {
@@ -214,7 +210,15 @@ export async function getJob(req: Request, res: Response) {
       return;
     }
     const lead = await findLeadById(req.params.leadId, tenantId);
-    res.json({ ...job, companyName: lead?.companyName ?? null, contacts: lead?.contacts ?? [] });
+    const { role, userId } = req.user!;
+    const state = { stage: job.stage, status: job.status, firstApproverId: job.firstApproverId };
+    res.json({
+      ...job,
+      companyName: lead?.companyName ?? null,
+      contacts: lead?.contacts ?? [],
+      allowedActions: allowedActionsFor(state, role, userId),
+      priceVisible: canViewPrice(role, job.stage),
+    });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Server error' });

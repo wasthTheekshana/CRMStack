@@ -51,7 +51,8 @@ const REAPPROVAL_STAGES = ['Rate Approval', 'Quotation Dispatch', 'Client Follow
 
 const RULES: Rule[] = [
   {
-    action: 'reject', from: [{ stage: 'Inquiry Received' }], roles: ['sales', 'admin'],
+    // Jobs are created at Site Survey, so a non-viable inquiry must be rejectable there too.
+    action: 'reject', from: [{ stage: 'Inquiry Received' }, { stage: 'Site Survey' }], roles: ['sales', 'admin'],
     check: needReason('A rejection reason'),
     to: () => to('Rejected', 'Rejected'), notify: [],
   },
@@ -167,6 +168,22 @@ export function fieldsSetByAction(action: JobAction, input: ActionInput, now: Da
     case 'award':          return { decided_at: now }
     default:               return {}
   }
+}
+
+export const ACTIONS: readonly JobAction[] = [
+  'reject', 'schedule_site_visit', 'submit_bdc', 'start_costing', 'complete_costing',
+  'approve', 'request_revision', 'send_quotation', 'award', 'lose', 'add_price',
+]
+
+/**
+ * Actions the user could take on a job right now, judged by role and stage only.
+ * Missing inputs (reason, QA number, BDC upload, a price) do not hide an action:
+ * the server then explains what is missing when it is attempted.
+ */
+export function allowedActionsFor(state: JobState, role: Role, userId: string): JobAction[] {
+  const input: ActionInput = { role, userId, reason: 'x', qaNo: 'x', quotationSentAt: '2000-01-01' }
+  const facts: ActionFacts = { hasBdcAttachment: true, priceVersionCount: 1 }
+  return ACTIONS.filter((a) => applyAction(state, a, input, facts).ok)
 }
 
 export function applyAction(

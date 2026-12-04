@@ -3,7 +3,7 @@ import { recordAudit, actorOf } from '../lib/audit';
 import { canEditPrice, canViewPrice, validateNewPrice } from '../lib/pricing';
 import { applyAction } from '../lib/regularWorkflow';
 import { findConfigByTenantId } from '../models/tenantConfigModel';
-import { findJobByLeadId, updateJobState } from '../models/jobModel';
+import { findJobByLeadId } from '../models/jobModel';
 import { countVersions, insertNextVersion, listVersions } from '../models/priceModel';
 import { jobVisibleTo, notifyTargets } from './jobController';
 
@@ -57,21 +57,18 @@ export async function addPrice(req: Request, res: Response) {
       return;
     }
 
-    // Re-approval (A2): a rate change after approval resets the approval state first.
+    // Re-approval (A2): a rate change after approval resets the approval state. The state check,
+    // the reset and the insert happen in one transaction so a concurrent action cannot slip between.
     const stateChanged = before.stage !== result.state.stage || before.status !== result.state.status
       || before.firstApproverId !== result.state.firstApproverId;
-    if (stateChanged) {
-      const applied = await updateJobState(job.leadId, tenantId, before, result.state);
-      if (!applied) {
-        res.status(409).json({ error: 'This job was just updated by someone else. Reload and try again.' });
-        return;
-      }
-    }
-
     const inserted = await insertNextVersion({
-      leadId: job.leadId, tenantId, userId, ...parsed.value,
+      leadId: job.leadId, tenantId, userId, ...parsed.value, expected: before, next: result.state,
     });
-    if (!inserted) {
+    if ('conflict' in inserted) {
+      res.status(409).json({ error: 'This job was just updated by someone else. Reload and try again.' });
+      return;
+    }
+    if ('limitReached' in inserted) {
       res.status(409).json({ error: 'A job can have at most 10 price versions' });
       return;
     }
