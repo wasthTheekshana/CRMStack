@@ -123,6 +123,23 @@ export async function updateJobState(
   }
 }
 
+export async function findActiveUserIdsByRole(tenantId: string, role: string): Promise<string[]> {
+  const r = await query(
+    'SELECT id FROM users WHERE tenant_id = $1 AND role = $2 AND is_active = TRUE',
+    [tenantId, role],
+  );
+  return r.rows.map((x) => x.id as string);
+}
+
+export async function countLeadsOutsideStages(tenantId: string, stages: readonly string[]): Promise<number> {
+  const r = await query(
+    `SELECT COUNT(*)::int AS n FROM leads
+      WHERE tenant_id = $1 AND is_deleted = FALSE AND NOT (sales_stage = ANY($2::text[]))`,
+    [tenantId, stages],
+  );
+  return r.rows[0].n as number;
+}
+
 export async function findActiveUserWithRole(userId: string, tenantId: string, role: string) {
   const r = await query(
     `SELECT id, display_name FROM users

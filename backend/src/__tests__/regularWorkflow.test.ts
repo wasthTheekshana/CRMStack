@@ -1,4 +1,46 @@
-import { applyAction, JobState, ActionFacts, ActionInput, JobAction } from '../lib/regularWorkflow'
+import { REGULAR_STAGES, regularStageConfig, applyAction, fieldsSetByAction, JobState, ActionFacts, ActionInput, JobAction } from '../lib/regularWorkflow'
+
+describe('regularStageConfig', () => {
+  const cfg = regularStageConfig()
+  it('lists every regular stage in order with unique ids', () => {
+    expect(cfg.map((s) => s.name)).toEqual([...REGULAR_STAGES])
+    expect(cfg.map((s) => s.order)).toEqual(REGULAR_STAGES.map((_, n) => n))
+    expect(new Set(cfg.map((s) => s.id)).size).toBe(cfg.length)
+  })
+  it('marks only Awarded as won and keeps probabilities within 0..100', () => {
+    expect(cfg.filter((s) => s.isWon).map((s) => s.name)).toEqual(['Awarded'])
+    for (const s of cfg) expect(s.probability >= 0 && s.probability <= 100).toBe(true)
+  })
+})
+
+describe('fieldsSetByAction', () => {
+  const now = new Date('2026-12-04T10:00:00.000Z')
+  const i = (o: Partial<ActionInput> = {}): ActionInput => ({ role: 'admin', userId: 'u1', ...o })
+
+  it('submit_bdc stamps bdc_submitted_at', () => {
+    expect(fieldsSetByAction('submit_bdc', i(), now)).toEqual({ bdc_submitted_at: now })
+  })
+  it('complete_costing stores the trimmed QA number', () => {
+    expect(fieldsSetByAction('complete_costing', i({ qaNo: '  QA-9 ' }), now)).toEqual({ qa_no: 'QA-9' })
+  })
+  it('send_quotation stores the sent date', () => {
+    expect(fieldsSetByAction('send_quotation', i({ quotationSentAt: '2026-12-01' }), now))
+      .toEqual({ quotation_sent_at: '2026-12-01' })
+  })
+  it('reject stores the reason', () => {
+    expect(fieldsSetByAction('reject', i({ reason: ' no ' }), now)).toEqual({ reject_reason: 'no' })
+  })
+  it('lose stores reason and decision time', () => {
+    expect(fieldsSetByAction('lose', i({ reason: 'price' }), now)).toEqual({ loss_reason: 'price', decided_at: now })
+  })
+  it('award stamps decided_at', () => {
+    expect(fieldsSetByAction('award', i(), now)).toEqual({ decided_at: now })
+  })
+  it('other actions set nothing', () => {
+    expect(fieldsSetByAction('approve', i(), now)).toEqual({})
+    expect(fieldsSetByAction('add_price', i(), now)).toEqual({})
+  })
+})
 
 const st = (stage: string, status: string, firstApproverId: string | null = null): JobState => ({ stage, status, firstApproverId })
 const facts = (o: Partial<ActionFacts> = {}): ActionFacts => ({ hasBdcAttachment: true, priceVersionCount: 1, ...o })

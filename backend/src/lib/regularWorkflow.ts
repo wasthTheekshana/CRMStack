@@ -115,6 +115,43 @@ const RULES: Rule[] = [
   },
 ]
 
+const STAGE_STYLE: Record<string, { color: string; probability: number }> = {
+  'Inquiry Received':   { color: '#F97316', probability: 10 },
+  'Site Survey':        { color: '#3B82F6', probability: 20 },
+  'Costing':            { color: '#6366F1', probability: 30 },
+  'Rate Approval':      { color: '#8B5CF6', probability: 45 },
+  'Quotation Dispatch': { color: '#A855F7', probability: 60 },
+  'Client Follow-Up':   { color: '#EC4899', probability: 75 },
+  'Awarded':            { color: '#22C55E', probability: 100 },
+  'Lost':               { color: '#6B7280', probability: 0 },
+  'Rejected':           { color: '#9CA3AF', probability: 0 },
+}
+
+/** Kanban stage config (tenant salesStages shape) for the Regular pipeline. */
+export function regularStageConfig() {
+  return REGULAR_STAGES.map((name, order) => ({
+    id: `reg_${order}`,
+    name,
+    color: STAGE_STYLE[name].color,
+    probability: STAGE_STYLE[name].probability,
+    order,
+    isWon: name === 'Awarded',
+  }))
+}
+
+/** Extra lead_jobs columns an action writes (column name → value). */
+export function fieldsSetByAction(action: JobAction, input: ActionInput, now: Date): Record<string, unknown> {
+  switch (action) {
+    case 'submit_bdc':     return { bdc_submitted_at: now }
+    case 'complete_costing': return { qa_no: input.qaNo!.trim() }
+    case 'send_quotation': return { quotation_sent_at: input.quotationSentAt!.trim() }
+    case 'reject':         return { reject_reason: input.reason!.trim() }
+    case 'lose':           return { loss_reason: input.reason!.trim(), decided_at: now }
+    case 'award':          return { decided_at: now }
+    default:               return {}
+  }
+}
+
 export function applyAction(
   state: JobState,
   action: JobAction,

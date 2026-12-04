@@ -57,6 +57,17 @@ export async function listAttachmentsForLead(tenantId: string, leadId: string): 
   return result.rows.map(mapAttachment);
 }
 
+export async function countAttachmentsByCategory(
+  tenantId: string, leadId: string, category: string,
+): Promise<number> {
+  const result = await query(
+    `SELECT COUNT(*)::int AS n FROM attachments
+      WHERE tenant_id = $1 AND entity_type = 'lead' AND entity_id = $2 AND category = $3`,
+    [tenantId, leadId, category]
+  );
+  return result.rows[0].n as number;
+}
+
 export async function findAttachmentById(id: string, tenantId: string): Promise<AttachmentRow | null> {
   const result = await query('SELECT * FROM attachments WHERE id = $1 AND tenant_id = $2', [id, tenantId]);
   return result.rows[0] ? mapAttachment(result.rows[0]) : null;

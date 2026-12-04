@@ -5,7 +5,15 @@ import { findCompanyById, findOrCreateCompany } from '../models/companyModel';
 import { findLeadById } from '../models/leadModel';
 import { createNotification } from '../models/notificationModel';
 import {
-  findActiveUserWithRole, findJobByLeadId, insertJobWithLead,
+  applyAction, fieldsSetByAction, regularStageConfig, REGULAR_STAGES,
+  JobAction, NotifyTarget,
+} from '../lib/regularWorkflow';
+import { upsertConfig } from '../models/tenantConfigModel';
+import { countAttachmentsByCategory } from '../models/attachmentModel';
+import { countVersions } from '../models/priceModel';
+import {
+  countLeadsOutsideStages, findActiveUserIdsByRole, findActiveUserWithRole,
+  Job, findJobByLeadId, insertJobWithLead, updateJobState,
 } from '../models/jobModel';
 
 const INTAKE_STAGE  = 'Site Survey';
@@ -16,6 +24,115 @@ export async function notifySafe(params: {
   tenantId: string; userId: string; type: string; title: string; body: string; link?: string;
 }) {
   try { await createNotification(params); } catch (err) { console.error('[jobs] notify failed:', err); }
+}
+
+/** Interim rule (admin, owner, assigned OM); replaced by canSeeJob in the visibility task. */
+function jobVisibleTo(req: Request, job: Job): boolean {
+  const { role, userId } = req.user!;
+  return role === 'admin' || job.ownerId === userId || job.omId === userId;
+}
+
+const ACTIONS: readonly JobAction[] = [
+  'reject', 'schedule_site_visit', 'submit_bdc', 'start_costing', 'complete_costing',
+  'approve', 'request_revision', 'send_quotation', 'award', 'lose', 'add_price',
+];
+
+async function notifyTargets(job: Job, targets: NotifyTarget[], title: string, actorId: string) {
+  for (const target of targets) {
+    let ids: string[] = [];
+    if (target === 'om') ids = [job.omId];
+    else if (target === 'sales') ids = job.ownerId ? [job.ownerId] : [];
+    else ids = await findActiveUserIdsByRole(job.tenantId, target);
+    for (const userId of ids.filter((id) => id !== actorId)) {
+      await notifySafe({
+        tenantId: job.tenantId, userId, type: 'job_stage',
+        title, body: `Job #${job.serialNo} needs your attention.`,
+        link: `/?lead=${job.leadId}`,
+      });
+    }
+  }
+}
+
+/** POST /api/jobs/:leadId/actions */
+export async function actOnJob(req: Request, res: Response) {
+  try {
+    const { role, userId, tenantId } = req.user!;
+    const { action, reason, qaNo, quotationSentAt } = (req.body ?? {}) as Record<string, unknown>;
+    if (typeof action !== 'string' || !(ACTIONS as readonly string[]).includes(action)) {
+      res.status(400).json({ error: 'Unknown action' });
+      return;
+    }
+    const job = await findJobByLeadId(req.params.leadId, tenantId);
+    if (!job || !jobVisibleTo(req, job)) {
+      res.status(404).json({ error: 'Job not found' });
+      return;
+    }
+    const facts = {
+      hasBdcAttachment: (await countAttachmentsByCategory(tenantId, job.leadId, 'bdc')) > 0,
+      priceVersionCount: await countVersions(job.leadId, tenantId),
+    };
+    const input = {
+      role, userId,
+      reason: typeof reason === 'string' ? reason : undefined,
+      qaNo: typeof qaNo === 'string' ? qaNo : undefined,
+      quotationSentAt: typeof quotationSentAt === 'string' ? quotationSentAt : undefined,
+    };
+    const before = { stage: job.stage, status: job.status, firstApproverId: job.firstApproverId };
+    const result = applyAction(before, action as JobAction, input, facts);
+    if (!result.ok) {
+      res.status(400).json({ error: result.error });
+      return;
+    }
+    await updateJobState(job.leadId, tenantId, result.state, fieldsSetByAction(action as JobAction, input, new Date()));
+
+    const actor = actorOf(req);
+    const reasonText = input.reason?.trim() || null;
+    const entries = [];
+    if (before.stage !== result.state.stage) {
+      entries.push({ ...actor, entityType: 'lead', entityId: job.leadId, action: 'status_change' as const,
+        field: 'stage', oldValue: before.stage, newValue: result.state.stage, reason: reasonText });
+    }
+    if (before.status !== result.state.status) {
+      entries.push({ ...actor, entityType: 'lead', entityId: job.leadId, action: 'status_change' as const,
+        field: 'status', oldValue: before.status, newValue: result.state.status, reason: reasonText });
+    }
+    void recordAudit(entries);
+    void notifyTargets(job, result.notify, `Job #${job.serialNo}: ${result.state.status}`, userId);
+
+    res.json({ stage: result.state.stage, status: result.state.status });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Server error' });
+  }
+}
+
+/** POST /api/jobs/regular/seed-stages — admin only */
+export async function seedRegularStages(req: Request, res: Response) {
+  try {
+    const { role, tenantId } = req.user!;
+    if (role !== 'admin') {
+      res.status(403).json({ error: 'Admin only' });
+      return;
+    }
+    const force = (req.body as { force?: unknown } | undefined)?.force === true;
+    const stray = await countLeadsOutsideStages(tenantId, REGULAR_STAGES);
+    if (stray > 0 && !force) {
+      res.status(409).json({
+        error: `${stray} existing lead(s) are in other stages and would disappear from the board. Resend with { "force": true } to apply anyway.`,
+        leadsOutsideStages: stray,
+      });
+      return;
+    }
+    await upsertConfig(tenantId, { salesStages: regularStageConfig() });
+    void recordAudit({
+      ...actorOf(req), entityType: 'config', entityId: null, action: 'update',
+      field: 'salesStages', newValue: REGULAR_STAGES.join(', '),
+    });
+    res.json({ stages: regularStageConfig() });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Server error' });
+  }
 }
 
 /** POST /api/jobs/regular — sales and admin only */
@@ -85,11 +202,10 @@ export async function createRegularJob(req: Request, res: Response) {
 /** GET /api/jobs/:leadId */
 export async function getJob(req: Request, res: Response) {
   try {
-    const { role, userId, tenantId } = req.user!;
+    const { tenantId } = req.user!;
     const job = await findJobByLeadId(req.params.leadId, tenantId);
-    // Interim visibility (replaced by canSeeJob in the visibility task). 404, never 403, so existence is not leaked.
-    const visible = job && (role === 'admin' || job.ownerId === userId || job.omId === userId);
-    if (!job || !visible) {
+    // 404, never 403, so a job's existence is not leaked to roles that cannot see it.
+    if (!job || !jobVisibleTo(req, job)) {
       res.status(404).json({ error: 'Job not found' });
       return;
     }
