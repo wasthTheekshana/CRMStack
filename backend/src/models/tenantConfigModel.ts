@@ -1,4 +1,5 @@
 import { query } from '../config/db';
+import { DEFAULT_LOOKUP_LISTS, LookupLists } from '../lib/lookupLists';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 export interface SalesStageConfig {
@@ -71,6 +72,7 @@ export interface TenantConfig {
   dashboardWidgets:     DashboardWidget[];
   coreFieldVisibility:  CoreFieldVisibility;
   branding:             BrandingConfig;
+  lookupLists:          LookupLists;
   updatedAt:            Date | null;
 }
 
@@ -104,6 +106,8 @@ export const mapConfig = (row: Record<string, unknown>): TenantConfig => ({
   dashboardWidgets:    (row.dashboard_widgets as DashboardWidget[])       || [],
   coreFieldVisibility: (row.core_field_visibility as CoreFieldVisibility) || {},
   branding:            (row.branding      as BrandingConfig)              || {},
+  // A missing list (or an untouched '{}') falls back to the seeded defaults.
+  lookupLists:         { ...DEFAULT_LOOKUP_LISTS, ...((row.lookup_lists as Partial<LookupLists>) || {}) },
   updatedAt:           row.updated_at as Date | null,
 });
 
@@ -125,9 +129,10 @@ export async function upsertConfig(tenantId: string, data: {
   dashboardWidgets?:    DashboardWidget[];
   coreFieldVisibility?: CoreFieldVisibility;
   branding?:            BrandingConfig;
+  lookupLists?:         Partial<LookupLists>;
 }): Promise<TenantConfig> {
   const result = await query(
-    `INSERT INTO tenant_configs (tenant_id, sales_stages, solutions, custom_fields, visible_fields, field_groups, dashboard_widgets, core_field_visibility, branding)
+    `INSERT INTO tenant_configs (tenant_id, sales_stages, solutions, custom_fields, visible_fields, field_groups, dashboard_widgets, core_field_visibility, branding, lookup_lists)
      VALUES (
        $1,
        COALESCE($2::jsonb, '[]'::jsonb),
@@ -137,7 +142,8 @@ export async function upsertConfig(tenantId: string, data: {
        COALESCE($6::jsonb, '[]'::jsonb),
        COALESCE($7::jsonb, '[]'::jsonb),
        COALESCE($8::jsonb, '{}'::jsonb),
-       COALESCE($9::jsonb, '{}'::jsonb)
+       COALESCE($9::jsonb, '{}'::jsonb),
+       COALESCE($10::jsonb, '{}'::jsonb)
      )
      ON CONFLICT (tenant_id) DO UPDATE SET
        sales_stages          = COALESCE($2::jsonb, tenant_configs.sales_stages),
@@ -148,6 +154,7 @@ export async function upsertConfig(tenantId: string, data: {
        dashboard_widgets      = COALESCE($7::jsonb, tenant_configs.dashboard_widgets),
        core_field_visibility  = COALESCE($8::jsonb, tenant_configs.core_field_visibility),
        branding              = COALESCE($9::jsonb, tenant_configs.branding),
+       lookup_lists          = COALESCE($10::jsonb, tenant_configs.lookup_lists),
        updated_at            = NOW()
      RETURNING *`,
     [
@@ -160,6 +167,7 @@ export async function upsertConfig(tenantId: string, data: {
       data.dashboardWidgets     != null ? JSON.stringify(data.dashboardWidgets)    : null,
       data.coreFieldVisibility  != null ? JSON.stringify(data.coreFieldVisibility) : null,
       data.branding             != null ? JSON.stringify(data.branding)            : null,
+      data.lookupLists          != null ? JSON.stringify(data.lookupLists)         : null,
     ]
   );
   return mapConfig(result.rows[0]);

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Settings, GitBranch, Package, ListPlus, Palette, BarChart3, Trash2, AlertTriangle } from 'lucide-react'
+import { Settings, GitBranch, Package, ListPlus, ListChecks, Palette, BarChart3, Trash2, AlertTriangle } from 'lucide-react'
 import { toast } from 'sonner'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
@@ -17,6 +17,7 @@ import { PipelineSettings } from '@/components/settings/PipelineSettings'
 import { ProductSettings } from '@/components/settings/ProductSettings'
 import { LeadFieldSettings } from '@/components/settings/LeadFieldSettings'
 import { BrandingSettings } from '@/components/settings/BrandingSettings'
+import { LookupListSettings } from '@/components/settings/LookupListSettings'
 import { DashboardWidgetSettings } from '@/components/settings/DashboardWidgetSettings'
 import { apiFetch } from '@/config/api'
 import {
@@ -28,6 +29,7 @@ import {
   CoreFieldVisibility,
   BrandingConfig,
   DashboardWidget,
+  LookupLists,
 } from '@/store/tenantStore'
 
 export function WorkspaceSettings() {
@@ -45,6 +47,8 @@ export function WorkspaceSettings() {
   const [coreFieldVis,  setCoreFieldVis]  = useState<CoreFieldVisibility>({})
   const [branding,      setBranding]      = useState<BrandingConfig>({})
   const [dashboardWidgets, setDashboardWidgets] = useState<DashboardWidget[]>([])
+  const [lookupLists,   setLookupLists]   = useState<LookupLists>({ inquirySources: [], revisionReasons: [] })
+  const [lookupError,   setLookupError]   = useState<string | null>(null)
 
   // Initialise local state from loaded config
   useEffect(() => {
@@ -56,6 +60,7 @@ export function WorkspaceSettings() {
       setCoreFieldVis(config.coreFieldVisibility)
       setBranding(config.branding)
       setDashboardWidgets(config.dashboardWidgets ?? [])
+      setLookupLists(config.lookupLists ?? { inquirySources: [], revisionReasons: [] })
     }
   }, [config])
 
@@ -87,6 +92,20 @@ export function WorkspaceSettings() {
     }
   }
 
+  // Unlike the other tabs, show the server's validation message (blank / duplicate names).
+  const saveLookupLists = async () => {
+    setIsSaving(true)
+    setLookupError(null)
+    try {
+      await saveConfig({ lookupLists })
+      toast.success('Lists saved')
+    } catch (err) {
+      setLookupError(err instanceof Error ? err.message : 'Failed to save lists')
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
   if (isLoading && !config) {
     return (
       <div className="flex items-center justify-center h-64 text-muted-foreground">
@@ -108,7 +127,7 @@ export function WorkspaceSettings() {
       </div>
 
       <Tabs defaultValue="pipeline">
-        <TabsList className="grid w-full grid-cols-5">
+        <TabsList className="grid w-full grid-cols-6">
           <TabsTrigger value="pipeline" className="flex items-center gap-1.5 text-xs">
             <GitBranch className="h-3.5 w-3.5" /> Pipeline
           </TabsTrigger>
@@ -117,6 +136,9 @@ export function WorkspaceSettings() {
           </TabsTrigger>
           <TabsTrigger value="fields" className="flex items-center gap-1.5 text-xs">
             <ListPlus className="h-3.5 w-3.5" /> Lead Fields
+          </TabsTrigger>
+          <TabsTrigger value="lists" className="flex items-center gap-1.5 text-xs">
+            <ListChecks className="h-3.5 w-3.5" /> Lists
           </TabsTrigger>
           <TabsTrigger value="branding" className="flex items-center gap-1.5 text-xs">
             <Palette className="h-3.5 w-3.5" /> Branding
@@ -176,6 +198,24 @@ export function WorkspaceSettings() {
                 onChangeCoreVis={setCoreFieldVis}
                 isSaving={isSaving}
                 onSave={() => save({ customFields, fieldGroups, coreFieldVisibility: coreFieldVis })}
+              />
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="lists">
+          <Card>
+            <CardHeader>
+              <CardTitle>Inquiry Sources &amp; Revision Reasons</CardTitle>
+              <CardDescription>Dropdown lists used across jobs. Changes apply to new entries.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <LookupListSettings
+                lists={lookupLists}
+                onChange={setLookupLists}
+                isSaving={isSaving}
+                error={lookupError}
+                onSave={saveLookupLists}
               />
             </CardContent>
           </Card>

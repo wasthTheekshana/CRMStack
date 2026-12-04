@@ -9,11 +9,12 @@ import {
 import { renameLeadStage, renameLeadSolution } from '../models/leadModel';
 import { detectCircularRefs } from '../utils/formulaEngine';
 import { recordAudit, diffFields, actorOf } from '../lib/audit';
+import { validateLookupLists, DEFAULT_LOOKUP_LISTS } from '../lib/lookupLists';
 
 // Config sections whose changes are written to the audit log.
 const AUDITED_CONFIG_KEYS = [
   'salesStages', 'solutions', 'customFields', 'visibleFields',
-  'fieldGroups', 'dashboardWidgets', 'coreFieldVisibility', 'branding',
+  'fieldGroups', 'dashboardWidgets', 'coreFieldVisibility', 'branding', 'lookupLists',
 ] as const;
 
 /** GET /api/tenant/config — returns the config for the requesting tenant */
@@ -33,6 +34,7 @@ export async function getConfig(req: Request, res: Response) {
         dashboardWidgets:     [],
         coreFieldVisibility:  { probability: true },
         branding:             {},
+        lookupLists:          DEFAULT_LOOKUP_LISTS,
       });
       return;
     }
@@ -48,8 +50,16 @@ export async function getConfig(req: Request, res: Response) {
 export async function updateConfig(req: Request, res: Response) {
   const {
     salesStages, solutions, customFields, visibleFields,
-    fieldGroups, dashboardWidgets, coreFieldVisibility, branding,
+    fieldGroups, dashboardWidgets, coreFieldVisibility, branding, lookupLists,
   } = req.body;
+
+  if (lookupLists != null) {
+    const lookupError = validateLookupLists(lookupLists);
+    if (lookupError) {
+      res.status(400).json({ error: lookupError });
+      return;
+    }
+  }
 
   // Validate that exactly one stage has isWon: true
   if (salesStages != null) {
@@ -139,7 +149,7 @@ export async function updateConfig(req: Request, res: Response) {
     const before = await findConfigByTenantId(tenantId);
     const config = await upsertConfig(tenantId, {
       salesStages, solutions, customFields, visibleFields,
-      fieldGroups, dashboardWidgets, coreFieldVisibility, branding,
+      fieldGroups, dashboardWidgets, coreFieldVisibility, branding, lookupLists,
     });
     const clip = (v: string | null) => (v !== null && v.length > 2000 ? v.slice(0, 2000) : v);
     void recordAudit(

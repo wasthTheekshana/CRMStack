@@ -11,10 +11,14 @@ import {
   DashboardWidget,
   CoreFieldVisibility,
   BrandingConfig,
+  LookupItem,
+  LookupLists,
 } from '@/services/tenantService'
 
 // Re-export types so components only need to import from this one place
 export type {
+  LookupItem,
+  LookupLists,
   TenantConfig,
   SalesStageConfig,
   SolutionConfig,

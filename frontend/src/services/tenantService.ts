@@ -59,6 +59,16 @@ export interface BrandingConfig {
   faviconUrl?:   string
 }
 
+export interface LookupItem {
+  id:   string
+  name: string
+}
+
+export interface LookupLists {
+  inquirySources:  LookupItem[]
+  revisionReasons: LookupItem[]
+}
+
 export interface TenantConfig {
   tenantId:             string
   salesStages:          SalesStageConfig[]
@@ -69,6 +79,7 @@ export interface TenantConfig {
   dashboardWidgets:     DashboardWidget[]
   coreFieldVisibility:  CoreFieldVisibility
   branding:             BrandingConfig
+  lookupLists:          LookupLists
 }
 
 export async function fetchTenantConfig(): Promise<TenantConfig> {
