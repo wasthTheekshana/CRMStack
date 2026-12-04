@@ -8,6 +8,7 @@ import {
   applyAction, fieldsSetByAction, regularStageConfig, REGULAR_STAGES,
   JobAction, NotifyTarget,
 } from '../lib/regularWorkflow';
+import { canSeeJob } from '../lib/jobVisibility';
 import { upsertConfig } from '../models/tenantConfigModel';
 import { countAttachmentsByCategory } from '../models/attachmentModel';
 import { countVersions } from '../models/priceModel';
@@ -26,10 +27,8 @@ export async function notifySafe(params: {
   try { await createNotification(params); } catch (err) { console.error('[jobs] notify failed:', err); }
 }
 
-/** Interim rule (admin, owner, assigned OM); replaced by canSeeJob in the visibility task. */
 function jobVisibleTo(req: Request, job: Job): boolean {
-  const { role, userId } = req.user!;
-  return role === 'admin' || job.ownerId === userId || job.omId === userId;
+  return canSeeJob(req.user!.role, req.user!.userId, job);
 }
 
 const ACTIONS: readonly JobAction[] = [
@@ -83,7 +82,12 @@ export async function actOnJob(req: Request, res: Response) {
       res.status(400).json({ error: result.error });
       return;
     }
-    await updateJobState(job.leadId, tenantId, result.state, fieldsSetByAction(action as JobAction, input, new Date()));
+    const applied = await updateJobState(
+      job.leadId, tenantId, before, result.state, fieldsSetByAction(action as JobAction, input, new Date()));
+    if (!applied) {
+      res.status(409).json({ error: 'This job was just updated by someone else. Reload and try again.' });
+      return;
+    }
 
     const actor = actorOf(req);
     const reasonText = input.reason?.trim() || null;

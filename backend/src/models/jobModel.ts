@@ -95,26 +95,40 @@ export async function findJobByLeadId(leadId: string, tenantId: string): Promise
   return r.rows[0] ? mapJob(r.rows[0]) : null;
 }
 
-/** Persist a state change plus any extra columns, and mirror the stage onto the lead. */
+/**
+ * Persist a state change plus any extra columns, and mirror the stage onto the lead.
+ * Compare-and-set: the update only applies if the job is still in the `expected` state,
+ * so two concurrent actions (e.g. both approvers at once) cannot both succeed.
+ * Returns false when the job moved on in the meantime.
+ */
 export async function updateJobState(
-  leadId: string, tenantId: string, state: JobState, extra: Record<string, unknown> = {},
-): Promise<void> {
+  leadId: string, tenantId: string, expected: JobState, state: JobState,
+  extra: Record<string, unknown> = {},
+): Promise<boolean> {
   const allowed = ['qa_no', 'reject_reason', 'loss_reason', 'bdc_submitted_at', 'quotation_sent_at', 'decided_at'];
   const cols = Object.keys(extra).filter((k) => allowed.includes(k));
   const sets = ['stage = $3', 'status = $4', 'first_approver_id = $5', 'updated_at = NOW()',
-    ...cols.map((c, i) => `${c} = $${i + 6}`)];
+    ...cols.map((c, i) => `${c} = $${i + 9}`)];
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    await client.query(
-      `UPDATE lead_jobs SET ${sets.join(', ')} WHERE lead_id = $1 AND tenant_id = $2`,
-      [leadId, tenantId, state.stage, state.status, state.firstApproverId, ...cols.map((c) => extra[c])],
+    const upd = await client.query(
+      `UPDATE lead_jobs SET ${sets.join(', ')}
+        WHERE lead_id = $1 AND tenant_id = $2
+          AND stage = $6 AND status = $7 AND first_approver_id IS NOT DISTINCT FROM $8`,
+      [leadId, tenantId, state.stage, state.status, state.firstApproverId,
+       expected.stage, expected.status, expected.firstApproverId, ...cols.map((c) => extra[c])],
     );
+    if (upd.rowCount === 0) {
+      await client.query('ROLLBACK');
+      return false;
+    }
     await client.query(
       'UPDATE leads SET sales_stage = $1, updated_at = NOW() WHERE id = $2 AND tenant_id = $3',
       [state.stage, leadId, tenantId],
     );
     await client.query('COMMIT');
+    return true;
   } catch (err) {
     await client.query('ROLLBACK');
     throw err;

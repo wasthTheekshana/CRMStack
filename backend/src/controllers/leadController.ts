@@ -13,6 +13,8 @@ import {
   hardDeleteAllLeads,
 } from '../models/leadModel';
 import { findUserByIdInTenant } from '../models/userModel';
+import { findJobByLeadId } from '../models/jobModel';
+import { canSeeJob } from '../lib/jobVisibility';
 import {
   notifyLeadAssigned,
   notifyLeadStageChanged,
@@ -155,7 +157,7 @@ function mapLegacyFieldsToCustom(body: Record<string, unknown>): Record<string, 
 
 export async function listLeads(req: Request, res: Response) {
   try {
-    const leads = await findAllLeads(req.user!.userId, req.user!.tenantId, req.user!.role === 'admin');
+    const leads = await findAllLeads(req.user!.userId, req.user!.tenantId, req.user!.role);
     res.json(leads);
   } catch (err) {
     console.error(err);
@@ -177,7 +179,12 @@ export async function getLead(req: Request, res: Response) {
   try {
     const lead = await findLeadById(req.params.id, req.user!.tenantId);
     if (!lead) { res.status(404).json({ error: 'Lead not found' }); return; }
-    if (!seesAllRecords(req.user!.role) && lead.ownerId !== req.user!.userId) {
+    const { role, userId, tenantId } = req.user!;
+    const job = await findJobByLeadId(req.params.id, tenantId);
+    if (job) {
+      // 404 (not 403) so a job's existence is not leaked to roles that cannot see it.
+      if (!canSeeJob(role, userId, job)) { res.status(404).json({ error: 'Lead not found' }); return; }
+    } else if (!seesAllRecords(role) && lead.ownerId !== userId) {
       res.status(403).json({ error: 'Access denied' }); return;
     }
     res.json(lead);

@@ -1,4 +1,6 @@
 import { query } from '../config/db';
+import type { Role } from '../lib/permissions';
+import { QUEUE_STAGES } from '../lib/jobVisibility';
 
 // ─── Row → Client mapper ──────────────────────────────────────────────────────
 export const mapLead = (row: Record<string, unknown>) => ({
@@ -22,17 +24,31 @@ export const mapLead = (row: Record<string, unknown>) => ({
 });
 
 // ─── Query functions ──────────────────────────────────────────────────────────
-export async function findAllLeads(userId: string, tenantId: string, isAdmin: boolean) {
+export async function findAllLeads(userId: string, tenantId: string, role: Role) {
   const base = `
     SELECT l.*,
-           COALESCE(c.name, l.company_name) AS company_name
+           COALESCE(c.name, l.company_name) AS company_name,
+           j.stage AS job_stage
       FROM leads l
       LEFT JOIN companies c ON c.id = l.company_id AND c.tenant_id = l.tenant_id
+      LEFT JOIN lead_jobs j ON j.lead_id = l.id AND j.tenant_id = l.tenant_id
      WHERE l.is_deleted = FALSE AND l.tenant_id = $1`
 
-  const result = isAdmin
-    ? await query(base + ' ORDER BY l.updated_at DESC', [tenantId])
-    : await query(base + ' AND l.owner_id = $2 ORDER BY l.updated_at DESC', [tenantId, userId])
+  // Non-job leads stay owner-scoped (Phase 1). Jobs follow the role rules in lib/jobVisibility (canSeeJob).
+  let scope = ''
+  const params: unknown[] = [tenantId]
+  if (role !== 'admin') {
+    params.push(userId)
+    if (role === 'sales') {
+      scope = ' AND l.owner_id = $2'
+    } else if (role === 'om') {
+      scope = ' AND ((j.lead_id IS NULL AND l.owner_id = $2) OR j.om_id = $2)'
+    } else {
+      params.push([...QUEUE_STAGES])
+      scope = ' AND ((j.lead_id IS NULL AND l.owner_id = $2) OR j.stage = ANY($3::text[]))'
+    }
+  }
+  const result = await query(base + scope + ' ORDER BY l.updated_at DESC', params)
   return result.rows.map(mapLead)
 }
 
