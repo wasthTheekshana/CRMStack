@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import { seesAllRecords } from '../lib/permissions';
-import { recordAudit, diffFields, actorOf } from '../lib/audit';
+import { recordAudit, diffLeadFields, actorOf } from '../lib/audit';
 import {
   findAllLeads,
   findDeletedLeads,
@@ -410,7 +410,7 @@ export async function updateLeadHandler(req: Request, res: Response) {
     if (!lead) { res.status(404).json({ error: 'Lead not found' }); return; }
 
     void recordAudit(
-      diffFields(existingLead as Record<string, unknown>, lead as Record<string, unknown>, AUDITED_LEAD_FIELDS)
+      diffLeadFields(existingLead as Record<string, unknown>, lead as Record<string, unknown>, AUDITED_LEAD_FIELDS)
         .map((c) => ({
           ...actorOf(req), entityType: 'lead', entityId: lead.id as string,
           action: c.field === 'salesStage' ? 'status_change' as const : 'update' as const,

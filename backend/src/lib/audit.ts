@@ -45,6 +45,21 @@ export function diffFields(
 }
 
 /**
+ * Lead variant of diffFields. When a lead is linked to a company, its
+ * displayed companyName is derived from the company record, so a differing
+ * raw lead column is not a user change and must not be logged.
+ */
+export function diffLeadFields(
+  before: Record<string, unknown>,
+  after: Record<string, unknown>,
+  fields: readonly string[],
+): { field: string; oldValue: string | null; newValue: string | null }[] {
+  const linked = before.companyId != null && after.companyId != null;
+  const effective = linked ? fields.filter((f) => f !== 'companyName') : fields;
+  return diffFields(before, after, effective);
+}
+
+/**
  * Persist audit entries. Never throws: a failed audit write is logged but
  * must not break the user's action.
  */

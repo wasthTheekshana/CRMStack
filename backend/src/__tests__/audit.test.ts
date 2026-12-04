@@ -1,4 +1,31 @@
-import { diffFields, parseAuditQuery } from '../lib/audit'
+import { diffFields, diffLeadFields, parseAuditQuery } from '../lib/audit'
+
+describe('diffLeadFields', () => {
+  const FIELDS = ['companyName', 'companyId', 'salesStage'] as const
+
+  it('ignores companyName when the lead is linked to a company (display name is derived from the company)', () => {
+    const before = { companyId: 'c1', companyName: 'Acme Ltd (company record)', salesStage: 'Won' }
+    const after  = { companyId: 'c1', companyName: 'Acme (stale lead column)',  salesStage: 'Won' }
+    expect(diffLeadFields(before, after, FIELDS)).toEqual([])
+  })
+
+  it('still reports a companyName change when the lead has no company', () => {
+    const before = { companyId: null, companyName: 'Old Name', salesStage: 'Won' }
+    const after  = { companyId: null, companyName: 'New Name', salesStage: 'Won' }
+    expect(diffLeadFields(before, after, FIELDS)).toEqual([
+      { field: 'companyName', oldValue: 'Old Name', newValue: 'New Name' },
+    ])
+  })
+
+  it('reports a companyId change and other fields as usual', () => {
+    const before = { companyId: 'c1', companyName: 'A', salesStage: 'Lead' }
+    const after  = { companyId: 'c2', companyName: 'B', salesStage: 'Won' }
+    expect(diffLeadFields(before, after, FIELDS)).toEqual([
+      { field: 'companyId', oldValue: 'c1', newValue: 'c2' },
+      { field: 'salesStage', oldValue: 'Lead', newValue: 'Won' },
+    ])
+  })
+})
 
 describe('diffFields', () => {
   it('returns only changed, listed fields', () => {
