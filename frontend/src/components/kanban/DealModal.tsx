@@ -39,6 +39,7 @@ import { ReassignOwnerSelect } from '@/components/leads/ReassignOwnerSelect'
 import { LeadExpiryPanel } from '@/components/leads/LeadExpiryPanel'
 import { getLeadCreatedAt } from '@/lib/utils/leadAge'
 import { ActivityTasksTab } from '@/components/leads/ActivityTasksTab'
+import { AttachmentsPanel } from '@/components/leads/AttachmentsPanel'
 
 import { cn } from '@/lib/utils/cn'
 
@@ -201,7 +202,7 @@ export function DealModal({
   const fieldGroups      = useFieldGroups()
   const coreFieldVis     = useCoreFieldVisibility()
 
-  const [activeTab, setActiveTab] = useState<'details' | 'activity'>('details')
+  const [activeTab, setActiveTab] = useState<'details' | 'activity' | 'attachments'>('details')
   const [isLoading, setIsLoading] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
   const [contacts, setContacts] = useState<Contact[]>([])
@@ -452,6 +453,16 @@ export function DealModal({
               onClick={() => setActiveTab('activity')}
             >
               Activity & Tasks
+            </button>
+            <button
+              className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
+                activeTab === 'attachments'
+                  ? 'border-primary text-primary'
+                  : 'border-transparent text-muted-foreground hover:text-foreground'
+              }`}
+              onClick={() => setActiveTab('attachments')}
+            >
+              Attachments
             </button>
           </div>
         )}
@@ -747,6 +758,12 @@ export function DealModal({
         {activeTab === 'activity' && lead && (
           <div className="overflow-y-auto max-h-[60vh] px-1">
             <ActivityTasksTab leadId={lead.id} />
+          </div>
+        )}
+
+        {activeTab === 'attachments' && lead && (
+          <div className="overflow-y-auto max-h-[60vh] px-1">
+            <AttachmentsPanel leadId={lead.id} />
           </div>
         )}
       </DialogContent>
