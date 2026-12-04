@@ -16,6 +16,7 @@ import publicBrandingRoutes from './publicBranding';
 import savedViewRoutes     from './savedViews';
 import companyRoutes       from './companies';
 import contactRoutes       from './contacts';
+import auditRoutes         from './audit';
 
 const router = Router();
 
@@ -36,5 +37,6 @@ router.use('/notifications', notificationRoutes);
 router.use('/saved-views',   savedViewRoutes);
 router.use('/companies',     companyRoutes);
 router.use('/contacts',      contactRoutes);
+router.use('/audit',         auditRoutes);
 
 export default router;
