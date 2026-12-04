@@ -46,3 +46,6 @@ yarn-error.log*
 *.tmp
 *.temp
 coverage/
+
+# Local attachment uploads
+backend/uploads/

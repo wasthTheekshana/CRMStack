@@ -17,12 +17,14 @@ import savedViewRoutes     from './savedViews';
 import companyRoutes       from './companies';
 import contactRoutes       from './contacts';
 import auditRoutes         from './audit';
+import attachmentRoutes    from './attachments';
 
 const router = Router();
 
 router.use('/public/branding', publicBrandingRoutes);
 router.use('/auth',          authRoutes);
 router.use('/users',         userRoutes);
+router.use('/',              attachmentRoutes); // /leads/:leadId/attachments, /attachments/:id — before /leads
 router.use('/leads/import',  importRoutes);
 router.use('/leads',         leadRoutes);
 router.use('/tasks',         taskRoutes);

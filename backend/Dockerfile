@@ -16,6 +16,10 @@ ENV NODE_ENV=production
 
 RUN addgroup -S dokgroup && adduser -S dokuser -G dokgroup
 
+# Lead attachments are stored here; mount a volume on it so files survive redeploys.
+ENV UPLOAD_DIR=/data/uploads
+RUN mkdir -p /data/uploads && chown dokuser:dokgroup /data/uploads
+
 COPY package*.json ./
 RUN npm install --omit=dev
 

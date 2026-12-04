@@ -36,6 +36,8 @@ services:
       DB_HOST: postgres
       DB_PORT: 5432
       NODE_ENV: production
+    volumes:
+      - uploads_data:/data/uploads
     depends_on:
       postgres:
         condition: service_healthy
@@ -57,3 +59,5 @@ services:
 volumes:
   postgres_data:
     name: dokcrm_postgres_data
+  uploads_data:
+    name: dokcrm_uploads_data
