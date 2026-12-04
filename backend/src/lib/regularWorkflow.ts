@@ -1,0 +1,134 @@
+/**
+ * Regular job workflow as data. Pure: no I/O, so every rule is unit-testable.
+ * Phase 2 covers intake through the client decision; the Awarded branch
+ * (site code, legal, invoicing) is Phase 3.
+ */
+import type { Role } from './permissions'
+
+export const REGULAR_STAGES = [
+  'Inquiry Received',
+  'Site Survey',
+  'Costing',
+  'Rate Approval',
+  'Quotation Dispatch',
+  'Client Follow-Up',
+  'Awarded',
+  'Lost',
+  'Rejected',
+] as const
+
+export type JobState = { stage: string; status: string; firstApproverId: string | null }
+
+export type JobAction =
+  | 'reject' | 'schedule_site_visit' | 'submit_bdc' | 'start_costing' | 'complete_costing'
+  | 'approve' | 'request_revision' | 'send_quotation' | 'award' | 'lose' | 'add_price'
+
+export type ActionFacts = { hasBdcAttachment: boolean; priceVersionCount: number }
+export type ActionInput = { role: Role; userId: string; reason?: string; qaNo?: string; quotationSentAt?: string }
+export type NotifyTarget = 'om' | 'controller' | 'approver' | 'sales'
+
+export type ActionResult =
+  | { ok: true; state: JobState; notify: NotifyTarget[] }
+  | { ok: false; error: string }
+
+type Rule = {
+  action: JobAction
+  from: { stage: string; status?: string }[]
+  roles: Role[]
+  /** Returns an error message when a requirement is unmet. */
+  check?: (state: JobState, input: ActionInput, facts: ActionFacts) => string | null
+  to: (state: JobState, input: ActionInput) => JobState
+  notify: NotifyTarget[] | ((state: JobState) => NotifyTarget[])
+}
+
+const present = (v: string | undefined) => typeof v === 'string' && v.trim().length > 0
+const needReason = (label: string) => (_s: JobState, i: ActionInput) =>
+  present(i.reason) ? null : `${label} is required`
+const to = (stage: string, status: string, firstApproverId: string | null = null): JobState =>
+  ({ stage, status, firstApproverId })
+
+const REAPPROVAL_STAGES = ['Rate Approval', 'Quotation Dispatch', 'Client Follow-Up']
+
+const RULES: Rule[] = [
+  {
+    action: 'reject', from: [{ stage: 'Inquiry Received' }], roles: ['sales', 'admin'],
+    check: needReason('A rejection reason'),
+    to: () => to('Rejected', 'Rejected'), notify: [],
+  },
+  {
+    action: 'schedule_site_visit', from: [{ stage: 'Site Survey' }], roles: ['om', 'admin'],
+    to: () => to('Site Survey', 'Site Visit Scheduled'), notify: [],
+  },
+  {
+    action: 'submit_bdc', from: [{ stage: 'Site Survey' }], roles: ['sales', 'admin'],
+    check: (_s, _i, f) => (f.hasBdcAttachment ? null : 'Upload the BDC document before submitting'),
+    to: () => to('Costing', 'Pending Costing'), notify: ['controller'],
+  },
+  {
+    action: 'start_costing', from: [{ stage: 'Costing', status: 'Pending Costing' }], roles: ['controller', 'admin'],
+    to: () => to('Costing', 'In Progress'), notify: [],
+  },
+  {
+    action: 'complete_costing', from: [{ stage: 'Costing', status: 'In Progress' }], roles: ['controller', 'admin'],
+    check: (_s, i, f) =>
+      !present(i.qaNo) ? 'A QA / QAE reference number is required'
+      : f.priceVersionCount < 1 ? 'Enter a price before completing costing'
+      : null,
+    to: () => to('Rate Approval', 'Pending Chaminda Approval'), notify: ['approver'],
+  },
+  {
+    action: 'approve', from: [{ stage: 'Rate Approval', status: 'Pending Chaminda Approval' }], roles: ['approver', 'admin'],
+    to: (_s, i) => to('Rate Approval', 'Pending GM Approval', i.userId), notify: ['approver'],
+  },
+  {
+    action: 'approve', from: [{ stage: 'Rate Approval', status: 'Pending GM Approval' }], roles: ['approver', 'admin'],
+    check: (s, i) => (s.firstApproverId && s.firstApproverId === i.userId
+      ? 'The final approval must come from a different approver' : null),
+    to: () => to('Quotation Dispatch', 'Ready to Send'), notify: ['sales'],
+  },
+  {
+    action: 'request_revision', from: [{ stage: 'Rate Approval' }], roles: ['approver', 'admin'],
+    check: needReason('A revision reason'),
+    to: () => to('Costing', 'In Progress'), notify: ['controller'],
+  },
+  {
+    action: 'send_quotation', from: [{ stage: 'Quotation Dispatch', status: 'Ready to Send' }], roles: ['sales', 'admin'],
+    check: (_s, i) => (present(i.quotationSentAt) ? null : 'The quotation sent date is required'),
+    to: () => to('Client Follow-Up', 'Awaiting Confirmation'), notify: [],
+  },
+  {
+    action: 'award', from: [{ stage: 'Client Follow-Up' }], roles: ['sales', 'admin'],
+    to: () => to('Awarded', 'Awarded'), notify: [],
+  },
+  {
+    action: 'lose', from: [{ stage: 'Client Follow-Up' }], roles: ['sales', 'admin'],
+    check: needReason('A loss reason'),
+    to: () => to('Lost', 'Lost'), notify: [],
+  },
+  {
+    // A1/A2: controllers add rates; a rate change after approval forces re-approval.
+    action: 'add_price',
+    from: [{ stage: 'Costing' }, ...REAPPROVAL_STAGES.map((stage) => ({ stage }))],
+    roles: ['controller', 'admin'],
+    to: (s) => (REAPPROVAL_STAGES.includes(s.stage) ? to('Rate Approval', 'Pending Chaminda Approval') : s),
+    notify: (s) => (REAPPROVAL_STAGES.includes(s.stage) ? ['approver'] : []),
+  },
+]
+
+export function applyAction(
+  state: JobState,
+  action: JobAction,
+  input: ActionInput,
+  facts: ActionFacts,
+): ActionResult {
+  const candidates = RULES.filter((r) => r.action === action)
+  const rule = candidates.find((r) =>
+    r.from.some((f) => f.stage === state.stage && (f.status === undefined || f.status === state.status)))
+  if (!rule) return { ok: false, error: `"${action}" is not allowed at ${state.stage} / ${state.status}` }
+  if (!rule.roles.includes(input.role)) return { ok: false, error: `Your role cannot perform "${action}"` }
+  const problem = rule.check?.(state, input, facts)
+  if (problem) return { ok: false, error: problem }
+  const next = rule.to(state, input)
+  const notify = typeof rule.notify === 'function' ? rule.notify(state) : rule.notify
+  return { ok: true, state: next, notify }
+}
