@@ -48,6 +48,8 @@ export interface Lead {
   ownerEmail: string
   tenantId?: string
   customFields?: Record<string, unknown>
+  /** Set when the lead is a job (Regular pipeline); its stage is driven by the workflow, not by drag-and-drop. */
+  jobStage?: string | null
   position?: number
   isDeleted?: boolean
   deletedAt?: ISODateString

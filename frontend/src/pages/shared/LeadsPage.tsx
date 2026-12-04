@@ -42,7 +42,8 @@ import { ReassignOwnerSelect } from '@/components/leads/ReassignOwnerSelect'
 import { DealModal } from '@/components/kanban/DealModal'
 import { useLeads } from '@/hooks/useLeads'
 import { useLeadExpiry } from '@/hooks/useLeadExpiry'
-import { useIsAdmin } from '@/store/authStore'
+import { useIsAdmin, useIsSales } from '@/store/authStore'
+import { NewRegularJobDialog } from '@/components/jobs/NewRegularJobDialog'
 import { Lead } from '@/types'
 import { formatCurrency } from '@/lib/utils/formatters'
 import { getRiskLevel } from '@/config/constants'
@@ -82,6 +83,8 @@ export function LeadsPage() {
 
   const { leads, isLoading, createLead, updateLead, deleteLead, reassignLead, bulkUpdate, bulkDelete, refetch } = useLeads()
   const isAdmin = useIsAdmin()
+  const canLogJob = isAdmin || useIsSales()
+  const [showNewJob, setShowNewJob] = useState(false)
   const salesStages = useSalesStages()
   const getStageColor = useStageColor()
   const cfConfigs = useCustomFields()
@@ -325,6 +328,12 @@ export function LeadsPage() {
           <Button variant="outline" onClick={() => setImportOpen(true)}>
             <Upload className="h-4 w-4 mr-2" />
             Import
+          </Button>
+        )}
+        {canLogJob && (
+          <Button variant="outline" onClick={() => setShowNewJob(true)} className="w-full sm:w-auto">
+            <Plus className="h-4 w-4 mr-2" />
+            New Regular Job
           </Button>
         )}
         <Button onClick={() => setShowNewLeadForm(true)} className="w-full sm:w-auto">
@@ -824,6 +833,12 @@ export function LeadsPage() {
           )}
         </div>
       )}
+
+      <NewRegularJobDialog
+        open={showNewJob}
+        onClose={() => setShowNewJob(false)}
+        onCreated={() => refetch()}
+      />
 
       {/* New Lead Form */}
       <LeadForm

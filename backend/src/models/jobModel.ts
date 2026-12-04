@@ -145,6 +145,15 @@ export async function findActiveUserIdsByRole(tenantId: string, role: string): P
   return r.rows.map((x) => x.id as string);
 }
 
+export async function findActiveOperationManagers(tenantId: string): Promise<{ id: string; displayName: string }[]> {
+  const r = await query(
+    `SELECT id, display_name FROM users
+      WHERE tenant_id = $1 AND role = 'om' AND is_active = TRUE ORDER BY display_name`,
+    [tenantId],
+  );
+  return r.rows.map((x) => ({ id: x.id as string, displayName: x.display_name as string }));
+}
+
 export async function countLeadsOutsideStages(tenantId: string, stages: readonly string[]): Promise<number> {
   const r = await query(
     `SELECT COUNT(*)::int AS n FROM leads

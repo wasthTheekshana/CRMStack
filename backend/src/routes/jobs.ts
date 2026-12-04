@@ -2,10 +2,11 @@ import { Router } from 'express';
 import { requireAuth } from '../middleware/auth';
 import { validateUUIDParam } from '../middleware/validateUUID';
 import { listPrices, addPrice } from '../controllers/priceController';
-import { createRegularJob, getJob, actOnJob, seedRegularStages } from '../controllers/jobController';
+import { createRegularJob, getJob, actOnJob, seedRegularStages, listOperationManagers } from '../controllers/jobController';
 
 const router = Router();
 
+router.get('/operation-managers',   requireAuth, listOperationManagers);
 router.post('/regular',             requireAuth, createRegularJob);
 router.post('/regular/seed-stages', requireAuth, seedRegularStages);
 router.post('/:leadId/actions',     requireAuth, validateUUIDParam('leadId'), actOnJob);

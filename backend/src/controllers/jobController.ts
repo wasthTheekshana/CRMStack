@@ -14,7 +14,7 @@ import { upsertConfig } from '../models/tenantConfigModel';
 import { countAttachmentsByCategory } from '../models/attachmentModel';
 import { countVersions } from '../models/priceModel';
 import {
-  countLeadsOutsideStages, findActiveUserIdsByRole, findActiveUserWithRole,
+  countLeadsOutsideStages, findActiveOperationManagers, findActiveUserIdsByRole, findActiveUserWithRole,
   Job, findJobByLeadId, insertJobWithLead, updateJobState,
 } from '../models/jobModel';
 
@@ -129,6 +129,21 @@ export async function seedRegularStages(req: Request, res: Response) {
       field: 'salesStages', newValue: REGULAR_STAGES.join(', '),
     });
     res.json({ stages: regularStageConfig() });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Server error' });
+  }
+}
+
+/** GET /api/jobs/operation-managers — for the intake form's OM dropdown (sales and admin) */
+export async function listOperationManagers(req: Request, res: Response) {
+  try {
+    const { role, tenantId } = req.user!;
+    if (role !== 'sales' && role !== 'admin') {
+      res.status(403).json({ error: 'Access denied' });
+      return;
+    }
+    res.json(await findActiveOperationManagers(tenantId));
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Server error' });

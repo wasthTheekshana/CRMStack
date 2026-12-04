@@ -1,0 +1,104 @@
+import { apiFetch } from '@/config/api'
+
+export type JobAction =
+  | 'reject' | 'schedule_site_visit' | 'submit_bdc' | 'start_costing' | 'complete_costing'
+  | 'approve' | 'request_revision' | 'send_quotation' | 'award' | 'lose' | 'add_price'
+
+/** Labels for the action buttons. add_price has its own panel, so it is not a button here. */
+export const JOB_ACTION_LABELS: Record<JobAction, string> = {
+  reject:              'Reject inquiry',
+  schedule_site_visit: 'Site visit scheduled',
+  submit_bdc:          'Submit BDC',
+  start_costing:       'Start costing',
+  complete_costing:    'Complete costing',
+  approve:             'Approve',
+  request_revision:    'Request revision',
+  send_quotation:      'Quotation sent',
+  award:               'Mark awarded',
+  lose:                'Mark lost',
+  add_price:           'Add price',
+}
+
+export const DIVISIONS = ['Janitorial', 'Pest Control', 'Tea Service', 'Special Jobs'] as const
+
+export interface NewRegularJobInput {
+  companyName:     string
+  contactName:     string
+  contactEmail:    string
+  contactPhone:    string
+  division:        string
+  omId:            string
+  inquirySourceId: string
+  solution:        string
+}
+
+export interface JobDetail {
+  leadId:          string
+  serialNo:        number
+  stage:           string
+  status:          string
+  division:        string
+  omId:            string
+  qaNo:            string | null
+  quotationSentAt: string | null
+  rejectReason:    string | null
+  lossReason:      string | null
+  allowedActions:  JobAction[]
+  priceVisible:    boolean
+}
+
+export interface PriceVersion {
+  id:              string
+  versionNo:       number
+  amount:          number
+  reasonId:        string | null
+  notes:           string | null
+  clientRequestAt: string | null
+  createdAt:       string
+}
+
+export interface OperationManager {
+  id:          string
+  displayName: string
+}
+
+export const createRegularJob = (input: NewRegularJobInput) =>
+  apiFetch<{ leadId: string; serialNo: number }>('/api/jobs/regular', {
+    method: 'POST',
+    body:   JSON.stringify(input),
+  })
+
+export const fetchJob = (leadId: string) =>
+  apiFetch<JobDetail>(`/api/jobs/${leadId}`)
+
+export const listOperationManagers = () =>
+  apiFetch<OperationManager[]>('/api/jobs/operation-managers')
+
+export interface ActionPayload {
+  action:           JobAction
+  reason?:          string
+  qaNo?:            string
+  quotationSentAt?: string
+}
+
+export const runJobAction = (leadId: string, payload: ActionPayload) =>
+  apiFetch<{ stage: string; status: string }>(`/api/jobs/${leadId}/actions`, {
+    method: 'POST',
+    body:   JSON.stringify(payload),
+  })
+
+export const listPrices = (leadId: string) =>
+  apiFetch<PriceVersion[]>(`/api/jobs/${leadId}/prices`)
+
+export interface NewPriceInput {
+  amount:           number
+  reasonId?:        string
+  notes?:           string
+  clientRequestAt?: string
+}
+
+export const addPrice = (leadId: string, input: NewPriceInput) =>
+  apiFetch<PriceVersion>(`/api/jobs/${leadId}/prices`, {
+    method: 'POST',
+    body:   JSON.stringify(input),
+  })

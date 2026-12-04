@@ -1,8 +1,9 @@
 import { apiFetch } from './apiClient';
 import type { Lead } from '../models';
 
-export const getLeads = () =>
-  apiFetch<Lead[]>('/api/leads');
+// Job leads hide their price from some roles (null); the UI works with numbers.
+export const getLeads = async () =>
+  (await apiFetch<Lead[]>('/api/leads')).map((l) => ({ ...l, estimatedRevenue: l.estimatedRevenue ?? 0 }));
 
 export const getDeletedLeads = () =>
   apiFetch<Lead[]>('/api/leads/deleted');
