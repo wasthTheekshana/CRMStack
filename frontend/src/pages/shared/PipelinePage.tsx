@@ -18,7 +18,7 @@ import { Badge } from '@/components/ui/badge'
 
 export function PipelinePage() {
   const [showNewLeadForm, setShowNewLeadForm] = useState(false)
-  const { leads, isLoading, updateLeadStage, updateLead, deleteLead, createLead, updateLeadPosition } = useLeads()
+  const { leads, isLoading, updateLeadStage, updateLead, deleteLead, createLead, updateLeadPosition, refetch } = useLeads()
   const isAdmin = useIsAdmin()
   const [salesUsers, setSalesUsers] = useState<User[]>([])
   const [selectedSalesPerson, setSelectedSalesPerson] = useState<string>('all')
@@ -158,6 +158,7 @@ export function PipelinePage() {
         onStageChange={updateLeadStage}
         onLeadUpdate={updateLead}
         onLeadDelete={deleteLead}
+        onJobChanged={refetch}
         onPositionChange={async (leadId, newPosition) => {
           await updateLeadPosition(leadId, newPosition)
         }}

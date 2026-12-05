@@ -40,6 +40,7 @@ import { LeadExpiryPanel } from '@/components/leads/LeadExpiryPanel'
 import { getLeadCreatedAt } from '@/lib/utils/leadAge'
 import { ActivityTasksTab } from '@/components/leads/ActivityTasksTab'
 import { AttachmentsPanel } from '@/components/leads/AttachmentsPanel'
+import { JobWorkflowPanel } from '@/components/jobs/JobWorkflowPanel'
 
 import { cn } from '@/lib/utils/cn'
 
@@ -60,6 +61,8 @@ interface DealModalProps {
   onSave: (id: string, data: Partial<Lead>) => Promise<unknown>
   onDelete?: (id: string) => Promise<unknown>
   onExpiryChanged?: () => void
+  /** Called after a job workflow action or price change so the board can reload. */
+  onJobChanged?: () => void
 }
 
 // Generate unique ID for contacts
@@ -193,6 +196,7 @@ export function DealModal({
   onSave,
   onDelete,
   onExpiryChanged,
+  onJobChanged,
 }: DealModalProps) {
   const salesStages      = useSalesStages()
   const solutions        = useSolutions()
@@ -202,7 +206,7 @@ export function DealModal({
   const fieldGroups      = useFieldGroups()
   const coreFieldVis     = useCoreFieldVisibility()
 
-  const [activeTab, setActiveTab] = useState<'details' | 'activity' | 'attachments'>('details')
+  const [activeTab, setActiveTab] = useState<'details' | 'activity' | 'attachments' | 'job'>('details')
   const [isLoading, setIsLoading] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
   const [contacts, setContacts] = useState<Contact[]>([])
@@ -212,8 +216,11 @@ export function DealModal({
 
   // Reset tab when modal opens a different lead
   useEffect(() => {
-    setActiveTab('details')
-  }, [lead?.id])
+    setActiveTab(lead?.jobStage ? 'job' : 'details')
+  }, [lead?.id, lead?.jobStage])
+
+  // A job's stage and price belong to its workflow, not to the generic form.
+  const isJob = !!lead?.jobStage
 
   // Sync local owner state when lead changes
   useEffect(() => {
@@ -434,6 +441,18 @@ export function DealModal({
         {/* Tab bar — only when editing an existing lead */}
         {lead && (
           <div className="flex border-b mb-4 -mt-2">
+            {isJob && (
+              <button
+                className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
+                  activeTab === 'job'
+                    ? 'border-primary text-primary'
+                    : 'border-transparent text-muted-foreground hover:text-foreground'
+                }`}
+                onClick={() => setActiveTab('job')}
+              >
+                Job
+              </button>
+            )}
             <button
               className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
                 activeTab === 'details'
@@ -611,7 +630,7 @@ export function DealModal({
                   setValue('probability', getDefaultProb(value as SalesStage))
                   setValidationError(null)
                 }}
-                disabled={isLoading}
+                disabled={isLoading || isJob}
               >
                 <SelectTrigger>
                   <SelectValue placeholder="Select stage" />
@@ -639,7 +658,7 @@ export function DealModal({
                 id="estimatedRevenue"
                 type="number"
                 {...register('estimatedRevenue')}
-                disabled={isLoading}
+                disabled={isLoading || isJob}
                 className={cn(
                   salesStage === 'Proposal Sent' && (!estimatedRevenue || estimatedRevenue <= 0) && 'border-red-500'
                 )}
@@ -758,6 +777,12 @@ export function DealModal({
         {activeTab === 'activity' && lead && (
           <div className="overflow-y-auto max-h-[60vh] px-1">
             <ActivityTasksTab leadId={lead.id} />
+          </div>
+        )}
+
+        {activeTab === 'job' && lead && isJob && (
+          <div className="overflow-y-auto max-h-[60vh] px-1">
+            <JobWorkflowPanel leadId={lead.id} onChanged={onJobChanged} />
           </div>
         )}
 

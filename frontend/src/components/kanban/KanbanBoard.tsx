@@ -26,6 +26,8 @@ interface KanbanBoardProps {
   onLeadUpdate: (leadId: string, data: Partial<Lead>) => Promise<unknown>
   onLeadDelete?: (leadId: string) => Promise<unknown>
   onPositionChange?: (leadId: string, newPosition: number, stage: SalesStage) => Promise<unknown>
+  /** Reload leads after a job workflow action or price change in the card dialog. */
+  onJobChanged?: () => void
 }
 
 export function KanbanBoard({
@@ -34,6 +36,7 @@ export function KanbanBoard({
   onLeadUpdate,
   onLeadDelete,
   onPositionChange,
+  onJobChanged,
 }: KanbanBoardProps) {
   const salesStages = useSalesStages()
   const getDefaultProbability = useDefaultProbability()
@@ -117,6 +120,12 @@ export function KanbanBoard({
       targetLead = leads.find((l) => l.id === overId)
       if (!targetLead) return
       newStage = targetLead.salesStage
+    }
+
+    // A job's stage is driven by its workflow (actions in the card dialog), never by dragging.
+    if (lead.jobStage && lead.salesStage !== newStage) {
+      toast.info('Job stages move through the workflow. Open the job to take an action.')
+      return
     }
 
     // Check if this is a vertical reorder within the same column
@@ -241,6 +250,7 @@ export function KanbanBoard({
         onSave={onLeadUpdate}
         onDelete={onLeadDelete}
         onExpiryChanged={refetchExpiry}
+        onJobChanged={onJobChanged}
       />
     </>
   )

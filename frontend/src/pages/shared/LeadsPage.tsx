@@ -867,6 +867,7 @@ export function LeadsPage() {
         onSave={updateLead}
         onDelete={isAdmin ? deleteLead : undefined}
         onExpiryChanged={refetchExpiry}
+        onJobChanged={refetch}
       />
 
       <AlertDialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
