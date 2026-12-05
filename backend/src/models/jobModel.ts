@@ -87,7 +87,8 @@ export async function insertJobWithLead(p: {
 
 export async function findJobByLeadId(leadId: string, tenantId: string): Promise<Job | null> {
   const r = await query(
-    `SELECT j.*, l.owner_id
+    `SELECT j.*, l.owner_id,
+            to_char(j.quotation_sent_at, 'YYYY-MM-DD') AS quotation_sent_at
        FROM lead_jobs j JOIN leads l ON l.id = j.lead_id
       WHERE j.lead_id = $1 AND j.tenant_id = $2 AND l.is_deleted = FALSE`,
     [leadId, tenantId],
