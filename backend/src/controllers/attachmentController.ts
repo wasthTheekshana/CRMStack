@@ -4,6 +4,8 @@ import fs from 'fs/promises';
 import path from 'path';
 import { randomUUID } from 'crypto';
 import { findLeadById } from '../models/leadModel';
+import { findJobByLeadId } from '../models/jobModel';
+import { canSeeJob } from '../lib/jobVisibility';
 import {
   insertAttachment, listAttachmentsForLead, findAttachmentById, deleteAttachmentById, toClient,
 } from '../models/attachmentModel';
@@ -31,8 +33,12 @@ export function uploadMiddleware(req: Request, res: Response, next: NextFunction
 }
 
 /** Same reach as the lead endpoints: admin sees all, everyone else only their own leads. */
-function canReachLead(req: Request, ownerId: unknown): boolean {
-  return seesAllRecords(req.user!.role) || ownerId === req.user!.userId;
+/** Owner or admin as before; for a job lead, anyone who may see the job (controllers, OMs, ...). */
+async function canReachLead(req: Request, leadId: string, ownerId: unknown): Promise<boolean> {
+  const { role, userId, tenantId } = req.user!;
+  if (seesAllRecords(role) || ownerId === userId) return true;
+  const job = await findJobByLeadId(leadId, tenantId);
+  return !!job && canSeeJob(role, userId, job);
 }
 
 export async function uploadAttachmentHandler(req: Request, res: Response) {
@@ -40,7 +46,7 @@ export async function uploadAttachmentHandler(req: Request, res: Response) {
     const { tenantId, userId, role } = req.user!;
     const lead = await findLeadById(req.params.leadId, tenantId);
     if (!lead) { res.status(404).json({ error: 'Lead not found' }); return; }
-    if (!canReachLead(req, lead.ownerId)) { res.status(403).json({ error: 'Access denied' }); return; }
+    if (!(await canReachLead(req, lead.id as string, lead.ownerId))) { res.status(403).json({ error: 'Access denied' }); return; }
 
     const file = req.file;
     if (!file) { res.status(400).json({ error: 'No file uploaded' }); return; }
@@ -86,7 +92,7 @@ export async function listAttachmentsHandler(req: Request, res: Response) {
     const { tenantId, role } = req.user!;
     const lead = await findLeadById(req.params.leadId, tenantId);
     if (!lead) { res.status(404).json({ error: 'Lead not found' }); return; }
-    if (!canReachLead(req, lead.ownerId)) { res.status(403).json({ error: 'Access denied' }); return; }
+    if (!(await canReachLead(req, lead.id as string, lead.ownerId))) { res.status(403).json({ error: 'Access denied' }); return; }
 
     const rows = await listAttachmentsForLead(tenantId, lead.id as string);
     res.json(
@@ -108,7 +114,7 @@ export async function downloadAttachmentHandler(req: Request, res: Response) {
 
     const lead = await findLeadById(a.leadId, tenantId);
     if (!lead) { res.status(404).json({ error: 'Attachment not found' }); return; }
-    if (!canReachLead(req, lead.ownerId)) { res.status(403).json({ error: 'Access denied' }); return; }
+    if (!(await canReachLead(req, lead.id as string, lead.ownerId))) { res.status(403).json({ error: 'Access denied' }); return; }
     if (!isAttachmentCategory(a.category) || !canViewAttachment(role as Role, a.category)) {
       res.status(403).json({ error: 'Access denied' }); return;
     }
@@ -134,7 +140,7 @@ export async function deleteAttachmentHandler(req: Request, res: Response) {
 
     const lead = await findLeadById(a.leadId, tenantId);
     if (!lead) { res.status(404).json({ error: 'Attachment not found' }); return; }
-    if (!canReachLead(req, lead.ownerId)) { res.status(403).json({ error: 'Access denied' }); return; }
+    if (!(await canReachLead(req, lead.id as string, lead.ownerId))) { res.status(403).json({ error: 'Access denied' }); return; }
 
     const isAdmin = role === 'admin';
     const ownUpload = a.uploadedBy === userId
