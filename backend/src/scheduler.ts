@@ -10,6 +10,7 @@ import {
 } from './services/notificationService';
 import { sendTrialExpiryWarningEmail, sendTrialExpiredEmail } from './services/emailService';
 import { pool } from './config/db';
+import { deliverJobAlertsForAllTenants } from './services/jobAlertService';
 
 // H5: Distributed lock key — prevents duplicate runs in multi-instance deployments
 const SCHEDULER_LOCK_KEY = 7_391_842;
@@ -175,6 +176,7 @@ export function startScheduler(): void {
       await checkTaskNotifications();
       await checkLeadExpiry();
       await checkTrialExpiry();
+      await deliverJobAlertsForAllTenants();
     } finally {
       await release();
     }

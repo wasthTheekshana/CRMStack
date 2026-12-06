@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { query } from '../config/db';
+import { SALES_VISIBLE_STAGES } from '../lib/pricing';
 import { getWonStageNames, findConfigByTenantId, DashboardWidget } from '../models/tenantConfigModel';
 
 export async function getKpis(req: Request, res: Response) {
@@ -7,14 +8,27 @@ export async function getKpis(req: Request, res: Response) {
   const userId   = req.user!.userId;
   const tenantId = req.user!.tenantId;
 
-  // Tenant is always filtered; additionally scope to owner for sales role
-  const ownerClause = isAdmin ? '' : 'AND owner_id = $2';
+  const role = req.user!.role;
+  // Sales see every job (the team covers for each other); other roles stay owner-scoped here.
+  const ownerClause = isAdmin ? '' : role === 'sales' ? 'AND (j.lead_id IS NOT NULL OR l.owner_id = $2)' : 'AND l.owner_id = $2';
   const params      = isAdmin ? [tenantId] : [tenantId, userId];
+
+  // Job leads carry no stored amount: their revenue is the latest price version, counted only
+  // where this role may see prices (same rule as canViewPrice). Non-job leads use the stored amount.
+  const visible = isAdmin ? 'TRUE'
+    : role === 'sales' ? `j.stage IN (${SALES_VISIBLE_STAGES.map((st) => `'${st.replace(/'/g, "''")}'`).join(', ')})`
+    : 'FALSE';
+  const rev = `(CASE WHEN j.lead_id IS NULL THEN l.estimated_revenue
+       WHEN ${visible} THEN COALESCE((SELECT p.amount FROM price_versions p
+            WHERE p.lead_id = l.id AND p.tenant_id = l.tenant_id ORDER BY p.version_no DESC LIMIT 1), 0)
+       ELSE 0 END)`;
+  const from = `FROM leads l LEFT JOIN lead_jobs j ON j.lead_id = l.id AND j.tenant_id = l.tenant_id
+         WHERE l.is_deleted = FALSE AND l.tenant_id = $1 ${ownerClause}`;
 
   // Get the tenant's won stage names for accurate active_deals count
   const wonStageNames = await getWonStageNames(tenantId);
   const wonClause     = wonStageNames.length > 0
-    ? `AND sales_stage NOT IN (${wonStageNames.map((_, i) => `$${params.length + i + 1}`).join(', ')})`
+    ? `AND l.sales_stage NOT IN (${wonStageNames.map((_, i) => `$${params.length + i + 1}`).join(', ')})`
     : '';
   const summaryParams = [...params, ...wonStageNames];
 
@@ -22,49 +36,32 @@ export async function getKpis(req: Request, res: Response) {
     const [summary, byStage, bySolution, topCustomers] = await Promise.all([
       query(
         `SELECT
-           COUNT(DISTINCT company_name)                 AS companies,
-           COUNT(*)                                      AS total_leads,
-           COUNT(*) FILTER (WHERE true ${wonClause})    AS active_deals,
-           SUM(estimated_revenue)                        AS total_revenue,
-           SUM(estimated_revenue * probability / 100.0) AS weighted_revenue
-         FROM leads
-         WHERE is_deleted = FALSE AND tenant_id = $1 ${ownerClause}`,
+           COUNT(DISTINCT l.company_name)                 AS companies,
+           COUNT(*)                                        AS total_leads,
+           COUNT(*) FILTER (WHERE true ${wonClause})      AS active_deals,
+           SUM(${rev})                                     AS total_revenue,
+           SUM(${rev} * l.probability / 100.0)            AS weighted_revenue
+         ${from}`,
         summaryParams
       ),
-
       query(
-        `SELECT
-           sales_stage,
-           COUNT(*)               AS count,
-           SUM(estimated_revenue) AS revenue
-         FROM leads
-         WHERE is_deleted = FALSE AND tenant_id = $1 ${ownerClause}
-         GROUP BY sales_stage
+        `SELECT l.sales_stage AS sales_stage, COUNT(*) AS count, SUM(${rev}) AS revenue
+         ${from}
+         GROUP BY l.sales_stage
          ORDER BY COUNT(*) DESC`,
         params
       ),
-
       query(
-        `SELECT
-           solution,
-           COUNT(*)               AS count,
-           SUM(estimated_revenue) AS revenue
-         FROM leads
-         WHERE is_deleted = FALSE AND tenant_id = $1 ${ownerClause}
-         GROUP BY solution
+        `SELECT l.solution AS solution, COUNT(*) AS count, SUM(${rev}) AS revenue
+         ${from}
+         GROUP BY l.solution
          ORDER BY revenue DESC`,
         params
       ),
-
       query(
-        `SELECT
-           company_name,
-           sales_stage,
-           estimated_revenue,
-           probability,
-           owner_email
-         FROM leads
-         WHERE is_deleted = FALSE AND tenant_id = $1 ${ownerClause}
+        `SELECT l.company_name AS company_name, l.sales_stage AS sales_stage, ${rev} AS estimated_revenue,
+                l.probability AS probability, l.owner_email AS owner_email
+         ${from}
          ORDER BY estimated_revenue DESC
          LIMIT 5`,
         params

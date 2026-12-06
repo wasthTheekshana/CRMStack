@@ -16,7 +16,9 @@ import { findUserByIdInTenant } from '../models/userModel';
 import { findJobByLeadId } from '../models/jobModel';
 import { canSeeJob } from '../lib/jobVisibility';
 import { lockedFieldChange } from '../lib/regularWorkflow';
-import { canViewPrice, redactLead } from '../lib/pricing';
+import { canViewPrice } from '../lib/pricing';
+import type { Role } from '../lib/permissions';
+import { latestAmounts } from '../models/priceModel';
 import {
   notifyLeadAssigned,
   notifyLeadStageChanged,
@@ -157,13 +159,23 @@ function mapLegacyFieldsToCustom(body: Record<string, unknown>): Record<string, 
   return cf
 }
 
+/** The rate a job lead shows: its latest price version, or null when the viewer may not see prices. */
+async function displayedRevenue(role: Role, tenantId: string, job: { leadId: string; stage: string; track: string }): Promise<number | null> {
+  if (!canViewPrice(role, job.stage, job.track)) return null;
+  return (await latestAmounts(tenantId, [job.leadId])).get(job.leadId) ?? 0;
+}
+
 export async function listLeads(req: Request, res: Response) {
   try {
     const { userId, tenantId, role } = req.user!;
     const leads = await findAllLeads(userId, tenantId, role);
     // Prices on job leads are hidden from roles that may not see them (defense in depth:
     // the amount is never stored on the lead, but nothing here should ever leak it).
-    res.json(leads.map((l) => (l.jobStage ? redactLead(l, canViewPrice(role, l.jobStage, l.jobTrack ?? undefined)) : l)));
+    // Job leads show their latest rate (never stored on the lead), and only to roles allowed to see it.
+    const latest = await latestAmounts(tenantId, leads.filter((l) => l.jobStage).map((l) => l.id as string));
+    res.json(leads.map((l) => (l.jobStage
+      ? { ...l, estimatedRevenue: canViewPrice(role, l.jobStage, l.jobTrack ?? undefined) ? (latest.get(l.id as string) ?? 0) : null }
+      : l)));
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Server error' });
@@ -192,7 +204,7 @@ export async function getLead(req: Request, res: Response) {
     } else if (!seesAllRecords(role) && lead.ownerId !== userId) {
       res.status(403).json({ error: 'Access denied' }); return;
     }
-    res.json(job ? redactLead(lead, canViewPrice(role, job.stage, job.track)) : lead);
+    res.json(job ? { ...lead, estimatedRevenue: await displayedRevenue(role, tenantId, job) } : lead);
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Server error' });
@@ -365,7 +377,9 @@ export async function updateLeadHandler(req: Request, res: Response) {
     // Job leads: stage and price belong to the workflow, never to a generic edit.
     const existingJob = await findJobByLeadId(req.params.id, req.user!.tenantId);
     if (existingJob) {
-      const locked = lockedFieldChange(existingLead, { salesStage, estimatedRevenue });
+      // The form echoes the displayed rate, so compare against that, not the (always zero) stored column.
+      const shown = await displayedRevenue(req.user!.role, req.user!.tenantId, existingJob);
+      const locked = lockedFieldChange({ ...existingLead, estimatedRevenue: shown ?? 0 }, { salesStage, estimatedRevenue: shown === null ? undefined : estimatedRevenue });
       if (locked) { res.status(400).json({ error: locked }); return; }
     }
 
@@ -422,7 +436,8 @@ export async function updateLeadHandler(req: Request, res: Response) {
 
     const lead = await updateLead(req.params.id, req.user!.tenantId, {
       companyName, companyId, solution, contacts, salesStage,
-      estimatedRevenue, probability, position,
+      // A job's rate lives in price_versions only; a generic edit must never write it onto the lead.
+      estimatedRevenue: existingJob ? undefined : estimatedRevenue, probability, position,
       ownerId: resolvedOwnerId, ownerEmail: resolvedOwnerEmail,
       customFields: cf,
     });
@@ -469,7 +484,7 @@ export async function updateLeadHandler(req: Request, res: Response) {
       });
     }
 
-    res.json(existingJob ? redactLead(lead, canViewPrice(req.user!.role, existingJob.stage, existingJob.track)) : lead);
+    res.json(existingJob ? { ...lead, estimatedRevenue: await displayedRevenue(req.user!.role, req.user!.tenantId, existingJob) } : lead);
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Server error' });

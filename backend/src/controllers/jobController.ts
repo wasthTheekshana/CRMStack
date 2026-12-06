@@ -19,11 +19,13 @@ import {
   Job, findJobByLeadId, insertJobWithLead, updateJobState,
 } from '../models/jobModel';
 
-type Track = 'regular' | 'special';
+type Track = 'regular' | 'special' | 'petty';
 /** Where a new inquiry lands. Special jobs skip the site survey and go straight to the OM's costing. */
 const INTAKE: Record<Track, { stage: string; status: string; label: string }> = {
   regular: { stage: 'Site Survey', status: 'Pending BDC', label: 'Regular' },
   special: { stage: 'Special Costing', status: 'Pending Costing', label: 'Special' },
+  // Petty Cost follows the Special process exactly (same stages and rules); only the series and form differ.
+  petty:   { stage: 'Special Costing', status: 'Pending Costing', label: 'Petty Cost' },
 };
 
 /** Best-effort in-app notification: a failure here must never break the user's action. */
@@ -184,6 +186,9 @@ export const createRegularJob = (req: Request, res: Response) => createJob(req, 
 /** POST /api/jobs/special — sales and admin only */
 export const createSpecialJob = (req: Request, res: Response) => createJob(req, res, 'special');
 
+/** POST /api/jobs/petty — sales and admin only */
+export const createPettyJob = (req: Request, res: Response) => createJob(req, res, 'petty');
+
 async function createJob(req: Request, res: Response, track: Track) {
   try {
     const intake = INTAKE[track];
@@ -192,7 +197,7 @@ async function createJob(req: Request, res: Response, track: Track) {
       res.status(403).json({ error: 'Only Marketing / Sales can log an inquiry' });
       return;
     }
-    const parsed = track === 'special' ? validateNewSpecialJob(req.body) : validateNewJob(req.body);
+    const parsed = track !== 'regular' ? validateNewSpecialJob(req.body) : validateNewJob(req.body);
     if (!parsed.ok) {
       res.status(400).json({ error: parsed.error });
       return;
@@ -238,8 +243,8 @@ async function createJob(req: Request, res: Response, track: Track) {
     void notifySafe({
       tenantId, userId: input.omId, type: 'job_assigned',
       title: `New ${intake.label} inquiry ${jobRef(track, result.serialNo)}`,
-      body: track === 'special'
-        ? `${input.companyName} (${input.division}) — enter the costing for this Special job.`
+      body: track !== 'regular'
+        ? `${input.companyName} (${input.division}) — enter the costing for this ${intake.label} job.`
         : `${input.companyName} (${input.division}) — schedule the site inspection and prepare the BDC.`,
       link: `/?lead=${result.leadId}`,
     });

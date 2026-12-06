@@ -53,7 +53,7 @@ export async function nextSerial(tenantId: string, track: string, db: Db = pool)
 
 export async function insertJobWithLead(p: {
   tenantId: string; ownerId: string; ownerEmail: string; companyId: string | null;
-  input: NewJobInput; track: 'regular' | 'special'; stage: string; status: string; leadLimit: number | null;
+  input: NewJobInput; track: 'regular' | 'special' | 'petty'; stage: string; status: string; leadLimit: number | null;
 }): Promise<{ leadId: string; serialNo: number } | { limitReached: true; limit: number }> {
   const client = await pool.connect();
   try {

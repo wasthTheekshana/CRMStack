@@ -5,6 +5,8 @@ import {
   JobReportRow,
 } from '../lib/jobReports';
 import { findJobReportRows } from '../models/jobReportModel';
+import { findConfigByTenantId } from '../models/tenantConfigModel';
+import { deliverJobAlerts } from '../services/jobAlertService';
 
 const today = () => new Date().toISOString().slice(0, 10);
 const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
@@ -28,7 +30,7 @@ export async function getOverview(req: Request, res: Response) {
     res.json({
       ...summarize(rows, (r) => canViewPrice(role, r.stage, r.track)),
       // Alerts always look at every job the role can see, whatever the dashboard filter.
-      alerts: computeAlerts(safe, today(), role),
+      alerts: computeAlerts(safe, today(), role, (await findConfigByTenantId(tenantId))?.alertConfig),
     });
   } catch (err) {
     console.error(err);
@@ -54,6 +56,20 @@ export async function exportReport(req: Request, res: Response) {
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="${name}-${today()}.csv"`);
     res.send('\uFEFF' + csv);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Server error' });
+  }
+}
+
+/** POST /api/jobs/alerts/run — admin only: deliver today's new alerts now (the scheduler also does this daily) */
+export async function runAlerts(req: Request, res: Response) {
+  try {
+    if (req.user!.role !== 'admin') {
+      res.status(403).json({ error: 'Admin only' });
+      return;
+    }
+    res.json(await deliverJobAlerts(req.user!.tenantId));
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Server error' });

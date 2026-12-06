@@ -99,8 +99,8 @@ export const createRegularJob = (input: NewRegularJobInput) =>
     body:   JSON.stringify(input),
   })
 
-export const createSpecialJob = (input: NewRegularJobInput & SpecialJobExtras) =>
-  apiFetch<{ leadId: string; serialNo: number; ref: string }>('/api/jobs/special', {
+export const createSpecialJob = (input: NewRegularJobInput & SpecialJobExtras, track: 'special' | 'petty' = 'special') =>
+  apiFetch<{ leadId: string; serialNo: number; ref: string }>(`/api/jobs/${track}`, {
     method: 'POST',
     body:   JSON.stringify(input),
   })

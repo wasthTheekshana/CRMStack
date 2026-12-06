@@ -10,11 +10,15 @@ import { renameLeadStage, renameLeadSolution } from '../models/leadModel';
 import { detectCircularRefs } from '../utils/formulaEngine';
 import { recordAudit, diffFields, actorOf } from '../lib/audit';
 import { validateLookupLists, DEFAULT_LOOKUP_LISTS } from '../lib/lookupLists';
+import { validateAlertConfig, DEFAULT_ALERT_CONFIG } from '../lib/jobReports';
+import { allStageConfig } from '../lib/regularWorkflow';
+
+const JOB_STAGE_NAMES = new Set(allStageConfig().map((s) => s.name));
 
 // Config sections whose changes are written to the audit log.
 const AUDITED_CONFIG_KEYS = [
   'salesStages', 'solutions', 'customFields', 'visibleFields',
-  'fieldGroups', 'dashboardWidgets', 'coreFieldVisibility', 'branding', 'lookupLists',
+  'fieldGroups', 'dashboardWidgets', 'coreFieldVisibility', 'branding', 'lookupLists', 'alertConfig',
 ] as const;
 
 /** GET /api/tenant/config — returns the config for the requesting tenant */
@@ -35,6 +39,7 @@ export async function getConfig(req: Request, res: Response) {
         coreFieldVisibility:  { probability: true },
         branding:             {},
         lookupLists:          DEFAULT_LOOKUP_LISTS,
+        alertConfig:          DEFAULT_ALERT_CONFIG,
       });
       return;
     }
@@ -50,8 +55,18 @@ export async function getConfig(req: Request, res: Response) {
 export async function updateConfig(req: Request, res: Response) {
   const {
     salesStages, solutions, customFields, visibleFields,
-    fieldGroups, dashboardWidgets, coreFieldVisibility, branding, lookupLists,
+    fieldGroups, dashboardWidgets, coreFieldVisibility, branding, lookupLists, alertConfig,
   } = req.body;
+
+  let alertConfigValue;
+  if (alertConfig != null) {
+    const checked = validateAlertConfig(alertConfig);
+    if (!checked.ok) {
+      res.status(400).json({ error: checked.error });
+      return;
+    }
+    alertConfigValue = checked.value;
+  }
 
   if (lookupLists != null) {
     const lookupError = validateLookupLists(lookupLists);
@@ -61,11 +76,11 @@ export async function updateConfig(req: Request, res: Response) {
     }
   }
 
-  // Validate that exactly one stage has isWon: true
+  // Validate that at least one stage is a Won stage (the job tracks have several: Awarded, Scheduled, Completed)
   if (salesStages != null) {
     const wonStages = (salesStages as { isWon?: boolean }[]).filter(s => s.isWon);
-    if (wonStages.length !== 1) {
-      res.status(400).json({ error: 'Exactly one stage must be marked as the Won stage' });
+    if (wonStages.length < 1) {
+      res.status(400).json({ error: 'At least one stage must be marked as a Won stage' });
       return;
     }
   }
@@ -129,6 +144,10 @@ export async function updateConfig(req: Request, res: Response) {
       for (const stage of salesStages as { id: string; name: string }[]) {
         const oldName = existingMap.get(stage.id);
         if (oldName != null && oldName !== stage.name) {
+          if (JOB_STAGE_NAMES.has(oldName)) {
+            res.status(400).json({ error: `"${oldName}" is a job workflow stage and cannot be renamed` });
+            return;
+          }
           await renameLeadStage(tenantId, oldName, stage.name);
         }
       }
@@ -149,7 +168,7 @@ export async function updateConfig(req: Request, res: Response) {
     const before = await findConfigByTenantId(tenantId);
     const config = await upsertConfig(tenantId, {
       salesStages, solutions, customFields, visibleFields,
-      fieldGroups, dashboardWidgets, coreFieldVisibility, branding, lookupLists,
+      fieldGroups, dashboardWidgets, coreFieldVisibility, branding, lookupLists, alertConfig: alertConfigValue,
     });
     const clip = (v: string | null) => (v !== null && v.length > 2000 ? v.slice(0, 2000) : v);
     void recordAudit(

@@ -32,7 +32,7 @@ const INPUT_FOR: Partial<Record<JobAction, { kind: InputKind; label: string }>> 
 
 /** Special jobs are costed by the OM without a QA number, so that step asks for nothing. */
 const inputFor = (action: JobAction, track: string | undefined) =>
-  track === 'special' && action === 'complete_costing' ? undefined : INPUT_FOR[action]
+  track !== 'regular' && action === 'complete_costing' ? undefined : INPUT_FOR[action]
 
 const EMPTY_QUOTE = { sent: '', exec: '', month: '', due: '' }
 
@@ -81,7 +81,7 @@ export function JobWorkflowPanel({ leadId, onChanged }: Props) {
     void perform(action)
   }
 
-  const isSpecialQuote = job?.track === 'special' && pending === 'send_quotation'
+  const isSpecialQuote = job?.track !== undefined && job.track !== 'regular' && pending === 'send_quotation'
 
   const confirmPending = () => {
     if (!pending) return

@@ -1,5 +1,5 @@
 import {
-  computeAlerts, alertKindsFor, toCsv, filterRows, reportRows, reportAllowed, summarize, DEFAULT_ALERT_CONFIG,
+  computeAlerts, alertKindsFor, toCsv, filterRows, validateAlertConfig, reportRows, reportAllowed, summarize, DEFAULT_ALERT_CONFIG,
   JobReportRow,
 } from '../lib/jobReports'
 
@@ -171,5 +171,44 @@ describe('filterRows', () => {
     expect(filterRows(rows, { omId: 'b' }).map((r) => r.leadId)).toEqual(['2'])
     expect(filterRows(rows, { from: '2026-03-01', to: '2026-03-01' }).map((r) => r.leadId)).toEqual(['1'])
     expect(filterRows(rows, {}).length).toBe(2)
+  })
+})
+
+describe('alert buckets (one notification per threshold crossed)', () => {
+  const bucketOf = (r: JobReportRow) => computeAlerts([r], TODAY, 'admin')[0]?.bucket
+  const awarded = (d: string) => row({ stage: 'Awarded', status: 'Site Code & Agreement Done', agreementExpiresAt: d })
+  const sched = (d: string) => row({ track: 'special', stage: 'Scheduled Backlog', status: 'Scheduled', executionDate: d })
+  it('agreement: 45 then 30 then expired', () => {
+    expect(bucketOf(awarded('2027-01-20'))).toBe('45')
+    expect(bucketOf(awarded('2027-01-05'))).toBe('30')
+    expect(bucketOf(awarded('2026-12-01'))).toBe('expired')
+  })
+  it('execution: 30, 14, 7 then overdue', () => {
+    expect(bucketOf(sched('2027-01-04'))).toBe('30')
+    expect(bucketOf(sched('2026-12-19'))).toBe('14')
+    expect(bucketOf(sched('2026-12-12'))).toBe('7')
+    expect(bucketOf(sched('2026-12-01'))).toBe('overdue')
+  })
+  it('a stalled quotation has one bucket', () => {
+    expect(bucketOf(row({ quotationSentAt: '2026-11-01' }))).toBe('stalled')
+  })
+})
+
+describe('validateAlertConfig', () => {
+  it('accepts valid lead times and sorts them largest first', () => {
+    expect(validateAlertConfig({ stalledDays: 10, agreementDays: [30, 60], executionDays: [7, 21] }))
+      .toEqual({ ok: true, value: { stalledDays: 10, agreementDays: [60, 30], executionDays: [21, 7] } })
+  })
+  it('rejects non-integers, out of range values, empty and oversized lists', () => {
+    expect(validateAlertConfig({ stalledDays: 0, agreementDays: [30], executionDays: [7] }).ok).toBe(false)
+    expect(validateAlertConfig({ stalledDays: 14, agreementDays: [], executionDays: [7] }).ok).toBe(false)
+    expect(validateAlertConfig({ stalledDays: 14, agreementDays: [1.5], executionDays: [7] }).ok).toBe(false)
+    expect(validateAlertConfig({ stalledDays: 14, agreementDays: [400], executionDays: [7] }).ok).toBe(false)
+    expect(validateAlertConfig({ stalledDays: 14, agreementDays: [1, 2, 3, 4, 5], executionDays: [7] }).ok).toBe(false)
+    expect(validateAlertConfig('x').ok).toBe(false)
+  })
+  it('removes duplicates', () => {
+    const r = validateAlertConfig({ stalledDays: 14, agreementDays: [30, 30], executionDays: [7] })
+    expect(r.ok && r.value.agreementDays).toEqual([30])
   })
 })

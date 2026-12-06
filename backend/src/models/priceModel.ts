@@ -99,3 +99,15 @@ export async function countVersions(leadId: string, tenantId: string): Promise<n
   );
   return r.rows[0].n as number;
 }
+
+/** Latest rate per job lead (lead id -> amount). The caller decides who may see it. */
+export async function latestAmounts(tenantId: string, leadIds: string[]): Promise<Map<string, number>> {
+  if (leadIds.length === 0) return new Map();
+  const r = await query(
+    `SELECT DISTINCT ON (lead_id) lead_id, amount FROM price_versions
+      WHERE tenant_id = $1 AND lead_id = ANY($2::uuid[])
+      ORDER BY lead_id, version_no DESC`,
+    [tenantId, leadIds],
+  );
+  return new Map(r.rows.map((x) => [x.lead_id as string, parseFloat(x.amount as string)]));
+}

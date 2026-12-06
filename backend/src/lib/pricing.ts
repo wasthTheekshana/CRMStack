@@ -17,7 +17,7 @@ export function canEditPrice(role: Role): boolean {
   return role === 'controller' || role === 'sales' || role === 'admin' || role === 'om'
 }
 
-const SALES_VISIBLE_STAGES = [
+export const SALES_VISIBLE_STAGES = [
   'Quotation Dispatch', 'Client Follow-Up', 'Awarded', 'Lost',
   'Special Quotation', 'Special Confirmation', 'Scheduled Backlog', 'Completed',
 ]

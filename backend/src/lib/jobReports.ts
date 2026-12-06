@@ -37,6 +37,8 @@ export interface JobAlert {
   company: string
   kind: AlertKind
   severity: 'red' | 'amber'
+  /** The threshold reached ('45', '30', 'expired', 'overdue', ...). One notification is sent per bucket. */
+  bucket: string
   message: string
 }
 
@@ -57,6 +59,9 @@ export function alertKindsFor(role: Role): AlertKind[] {
   }
 }
 
+/** The smallest lead time that still covers `left` days: the band a job has reached. */
+const tightest = (days: number[], left: number) => String(Math.min(...days.filter((d) => left <= d)))
+
 const QUOTE_OUT_STAGES = ['Client Follow-Up', 'Special Confirmation']
 
 export function computeAlerts(
@@ -66,30 +71,30 @@ export function computeAlerts(
   const out: JobAlert[] = []
   for (const r of rows) {
     const base = { leadId: r.leadId, ref: jobRef(r.track, r.serialNo), company: r.companyName }
-    const push = (kind: AlertKind, severity: 'red' | 'amber', message: string) => {
-      if (wanted.has(kind)) out.push({ ...base, kind, severity, message })
+    const push = (kind: AlertKind, severity: 'red' | 'amber', bucket: string, message: string) => {
+      if (wanted.has(kind)) out.push({ ...base, kind, severity, bucket, message })
     }
 
     if (QUOTE_OUT_STAGES.includes(r.stage) && r.quotationSentAt) {
       const waiting = daysBetween(r.quotationSentAt, today)
-      if (waiting > cfg.stalledDays) push('quote_stalled', 'red', `Quotation waiting ${waiting} days for a reply`)
+      if (waiting > cfg.stalledDays) push('quote_stalled', 'red', 'stalled', `Quotation waiting ${waiting} days for a reply`)
     }
 
     if (r.stage === 'Awarded' && r.agreementExpiresAt) {
       const left = daysBetween(today, r.agreementExpiresAt)
       const first = Math.max(...cfg.agreementDays)
       const last = Math.min(...cfg.agreementDays)
-      if (left < 0) push('agreement_expiry', 'red', `Agreement expired ${-left} days ago`)
-      else if (left <= first) push('agreement_expiry', left <= last ? 'red' : 'amber', `Agreement expires in ${left} days`)
+      if (left < 0) push('agreement_expiry', 'red', 'expired', `Agreement expired ${-left} days ago`)
+      else if (left <= first) push('agreement_expiry', left <= last ? 'red' : 'amber', tightest(cfg.agreementDays, left), `Agreement expires in ${left} days`)
     }
 
     if (r.stage === 'Scheduled Backlog') {
       const date = r.executionDate ?? (r.targetMonth ? `${r.targetMonth}-01` : null)
       if (date) {
         const left = daysBetween(today, date)
-        if (left < 0) push('execution_overdue', 'red', `Execution date passed ${-left} days ago and the job is still pending`)
+        if (left < 0) push('execution_overdue', 'red', 'overdue', `Execution date passed ${-left} days ago and the job is still pending`)
         else if (left <= Math.max(...cfg.executionDays)) {
-          push('execution_due', left <= Math.min(...cfg.executionDays) ? 'red' : 'amber', `Scheduled execution in ${left} days`)
+          push('execution_due', left <= Math.min(...cfg.executionDays) ? 'red' : 'amber', tightest(cfg.executionDays, left), `Scheduled execution in ${left} days`)
         }
       }
     }
@@ -199,4 +204,24 @@ export function filterRows(rows: JobReportRow[], f: ReportFilter): JobReportRow[
   return rows.filter((r) =>
     (!f.track || r.track === f.track) && (!f.division || r.division === f.division) && (!f.omId || r.omId === f.omId) &&
     (!f.from || r.createdAt >= f.from) && (!f.to || r.createdAt <= f.to))
+}
+
+/** Validates admin-edited alert lead times. Lists are de-duplicated and sorted largest first. */
+export function validateAlertConfig(v: unknown): { ok: true; value: AlertConfig } | { ok: false; error: string } {
+  if (v === null || typeof v !== 'object' || Array.isArray(v)) return { ok: false, error: 'alertConfig must be an object' }
+  const src = v as Record<string, unknown>
+  const day = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= 365
+  if (!day(src.stalledDays)) return { ok: false, error: 'stalledDays must be a whole number of days from 1 to 365' }
+  const list = (key: 'agreementDays' | 'executionDays'): number[] | string => {
+    const a = src[key]
+    if (!Array.isArray(a) || a.length < 1 || a.length > 4 || !a.every(day)) {
+      return `${key} must list 1 to 4 whole numbers of days from 1 to 365`
+    }
+    return [...new Set(a as number[])].sort((x, y) => y - x)
+  }
+  const agreementDays = list('agreementDays')
+  if (typeof agreementDays === 'string') return { ok: false, error: agreementDays }
+  const executionDays = list('executionDays')
+  if (typeof executionDays === 'string') return { ok: false, error: executionDays }
+  return { ok: true, value: { stalledDays: src.stalledDays, agreementDays, executionDays } }
 }

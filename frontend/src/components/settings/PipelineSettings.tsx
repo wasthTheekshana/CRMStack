@@ -54,7 +54,7 @@ export function PipelineSettings({ stages, onChange, isSaving, onSave }: Pipelin
   }
 
   const setWonStage = (id: string) => {
-    onChange(stages.map(s => ({ ...s, isWon: s.id === id })))
+    onChange(stages.map(s => (s.id === id ? { ...s, isWon: !s.isWon } : s)))
   }
 
   const moveStage = (id: string, direction: 'up' | 'down') => {
@@ -75,11 +75,11 @@ export function PipelineSettings({ stages, onChange, isSaving, onSave }: Pipelin
       <div className="flex items-center justify-between">
         <div>
           <p className="text-sm text-muted-foreground">
-            Define the stages in your sales pipeline. Mark exactly one stage as the "Won" stage for KPI tracking.
+            Define the stages in your sales pipeline. Mark every stage that counts as a win (for example Awarded) as a "Won" stage for KPI tracking.
           </p>
-          {wonCount !== 1 && (
+          {wonCount < 1 && (
             <p className="text-sm text-destructive mt-1">
-              ⚠ Exactly one stage must be marked as Won (currently {wonCount})
+              ⚠ At least one stage must be marked as Won
             </p>
           )}
         </div>
@@ -179,7 +179,7 @@ export function PipelineSettings({ stages, onChange, isSaving, onSave }: Pipelin
         ))}
       </div>
 
-      <Button onClick={onSave} disabled={isSaving || wonCount !== 1} className="w-full">
+      <Button onClick={onSave} disabled={isSaving || wonCount < 1} className="w-full">
         {isSaving ? 'Saving…' : 'Save Pipeline'}
       </Button>
     </div>

@@ -84,7 +84,7 @@ export function LeadsPage() {
   const { leads, isLoading, createLead, updateLead, deleteLead, reassignLead, bulkUpdate, bulkDelete, refetch } = useLeads()
   const isAdmin = useIsAdmin()
   const canLogJob = isAdmin || useIsSales()
-  const [newJobTrack, setNewJobTrack] = useState<'regular' | 'special' | null>(null)
+  const [newJobTrack, setNewJobTrack] = useState<'regular' | 'special' | 'petty' | null>(null)
   const salesStages = useSalesStages()
   const getStageColor = useStageColor()
   const cfConfigs = useCustomFields()
@@ -339,6 +339,10 @@ export function LeadsPage() {
             <Button variant="outline" onClick={() => setNewJobTrack('special')} className="w-full sm:w-auto">
               <Plus className="h-4 w-4 mr-2" />
               New Special Job
+            </Button>
+            <Button variant="outline" onClick={() => setNewJobTrack('petty')} className="w-full sm:w-auto">
+              <Plus className="h-4 w-4 mr-2" />
+              New Petty Cost Job
             </Button>
           </>
         )}

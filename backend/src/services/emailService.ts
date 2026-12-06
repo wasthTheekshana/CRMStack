@@ -112,3 +112,7 @@ export async function sendPasswordResetEmail(to: string, resetLink: string): Pro
     `,
   });
 }
+
+export async function sendJobAlertEmail(to: string, subject: string, text: string): Promise<void> {
+  await transporter.sendMail({ from: process.env.SMTP_FROM!, to, subject, text });
+}

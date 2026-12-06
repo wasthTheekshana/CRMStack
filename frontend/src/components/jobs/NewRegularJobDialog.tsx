@@ -20,7 +20,7 @@ interface Props {
   onClose:   () => void
   onCreated: (leadId: string, serialNo: number) => void
   /** Which track's intake form to show. Defaults to Regular. */
-  track?:    'regular' | 'special'
+  track?:    'regular' | 'special' | 'petty'
 }
 
 const EMPTY: NewRegularJobInput = {
@@ -35,7 +35,8 @@ const FIELD_LABELS: Record<keyof NewRegularJobInput, string> = {
 }
 
 export function NewRegularJobDialog({ open, onClose, onCreated, track = 'regular' }: Props) {
-  const special = track === 'special'
+  const special = track !== 'regular'
+  const trackLabel = track === 'petty' ? 'Petty Cost' : track === 'special' ? 'Special' : 'Regular'
   const { config, loadConfig } = useTenantStore()
   const [form, setForm]       = useState<NewRegularJobInput>(EMPTY)
   const [extras, setExtras]   = useState<SpecialJobExtras>({ company: 'AES' })
@@ -62,9 +63,9 @@ export function NewRegularJobDialog({ open, onClose, onCreated, track = 'regular
     setError(null)
     try {
       const { leadId, serialNo } = special
-        ? await createSpecialJob({ ...form, ...extras })
+        ? await createSpecialJob({ ...form, ...extras }, track === 'petty' ? 'petty' : 'special')
         : await createRegularJob(form)
-      toast.success(`${special ? 'Special' : 'Regular'} inquiry ${special ? 'S' : 'R'}-${serialNo} logged`)
+      toast.success(`${trackLabel} inquiry ${track === 'petty' ? 'P' : special ? 'S' : 'R'}-${serialNo} logged`)
       onCreated(leadId, serialNo)
       onClose()
     } catch (err) {
@@ -88,7 +89,7 @@ export function NewRegularJobDialog({ open, onClose, onCreated, track = 'regular
     <Dialog open={open} onOpenChange={(o) => { if (!o && !saving) onClose() }}>
       <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{special ? 'New Special Job' : 'New Regular Job'}</DialogTitle>
+          <DialogTitle>New {trackLabel} Job</DialogTitle>
           <DialogDescription>Log an inquiry. A serial number is assigned on save.</DialogDescription>
         </DialogHeader>
 
@@ -135,7 +136,7 @@ export function NewRegularJobDialog({ open, onClose, onCreated, track = 'regular
 
           {special && (
             <div className="space-y-3 rounded-md border p-3">
-              <p className="text-xs text-muted-foreground">Optional details from the Special Jobs sheet</p>
+              <p className="text-xs text-muted-foreground">Optional details from the job sheet</p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <Label>Company</Label>
