@@ -4,9 +4,9 @@ import { ROLES } from '../lib/permissions'
 const REASONS = ['rev_customer_request', 'rev_wage_increase']
 
 describe('canEditPrice', () => {
-  it('only controller, sales and admin may add rates (the workflow decides the stage)', () => {
+  it('only controller, sales, om and admin may add rates (the workflow decides the stage; the OM costs Special jobs)', () => {
     const allowed = ROLES.filter((r) => canEditPrice(r))
-    expect(allowed.sort()).toEqual(['admin', 'controller', 'sales'])
+    expect(allowed.sort()).toEqual(['admin', 'controller', 'om', 'sales'])
   })
 })
 

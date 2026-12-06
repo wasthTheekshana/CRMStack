@@ -27,6 +27,15 @@ export const mapJob = (r: Record<string, unknown>) => ({
   agreementSignedAt:  (r.agreement_signed_at as string | null) ?? null,
   agreementExpiresAt: (r.agreement_expires_at as string | null) ?? null,
   firstMonthInvoiced: typeof r.first_month_invoiced === 'boolean' ? r.first_month_invoiced : null,
+  executionDate:   (r.execution_date as string | null) ?? null,
+  targetMonth:     (r.target_month as string | null) ?? null,
+  dueDate:         (r.due_date as string | null) ?? null,
+  completedAt:     r.completed_at ?? null,
+  company:         (r.company as string | null) ?? null,
+  customerType:    (r.customer_type as string | null) ?? null,
+  inspectedBy:     (r.inspected_by as string | null) ?? null,
+  quotationPreparedBy: (r.quotation_prepared_by as string | null) ?? null,
+  promotedBy:      (r.promoted_by as string | null) ?? null,
   ownerId:         (r.owner_id as string | undefined),
 });
 export type Job = ReturnType<typeof mapJob>;
@@ -44,7 +53,7 @@ export async function nextSerial(tenantId: string, track: string, db: Db = pool)
 
 export async function insertJobWithLead(p: {
   tenantId: string; ownerId: string; ownerEmail: string; companyId: string | null;
-  input: NewJobInput; stage: string; status: string; leadLimit: number | null;
+  input: NewJobInput; track: 'regular' | 'special'; stage: string; status: string; leadLimit: number | null;
 }): Promise<{ leadId: string; serialNo: number } | { limitReached: true; limit: number }> {
   const client = await pool.connect();
   try {
@@ -72,13 +81,16 @@ export async function insertJobWithLead(p: {
        p.stage, p.ownerId, p.ownerEmail, p.tenantId],
     );
     const leadId = lead.rows[0].id as string;
-    const serialNo = await nextSerial(p.tenantId, 'regular', client);
+    const serialNo = await nextSerial(p.tenantId, p.track, client);
     await client.query(
       `INSERT INTO lead_jobs
-         (lead_id, tenant_id, track, serial_no, division, om_id, inquiry_source_id, stage, status)
-       VALUES ($1,$2,'regular',$3,$4,$5,$6,$7,$8)`,
-      [leadId, p.tenantId, serialNo, p.input.division, p.input.omId,
-       p.input.inquirySourceId, p.stage, p.status],
+         (lead_id, tenant_id, track, serial_no, division, om_id, inquiry_source_id, stage, status,
+          company, customer_type, inspected_by, quotation_prepared_by, promoted_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+      [leadId, p.tenantId, p.track, serialNo, p.input.division, p.input.omId,
+       p.input.inquirySourceId, p.stage, p.status,
+       p.input.company ?? null, p.input.customerType ?? null, p.input.inspectedBy ?? null,
+       p.input.quotationPreparedBy ?? null, p.input.promotedBy ?? null],
     );
     await client.query('COMMIT');
     return { leadId, serialNo };
@@ -95,7 +107,9 @@ export async function findJobByLeadId(leadId: string, tenantId: string): Promise
     `SELECT j.*, l.owner_id,
             to_char(j.quotation_sent_at, 'YYYY-MM-DD') AS quotation_sent_at,
             to_char(j.agreement_signed_at, 'YYYY-MM-DD') AS agreement_signed_at,
-            to_char(j.agreement_expires_at, 'YYYY-MM-DD') AS agreement_expires_at
+            to_char(j.agreement_expires_at, 'YYYY-MM-DD') AS agreement_expires_at,
+            to_char(j.execution_date, 'YYYY-MM-DD') AS execution_date,
+            to_char(j.due_date, 'YYYY-MM-DD') AS due_date
        FROM lead_jobs j JOIN leads l ON l.id = j.lead_id
       WHERE j.lead_id = $1 AND j.tenant_id = $2 AND l.is_deleted = FALSE`,
     [leadId, tenantId],
@@ -117,6 +131,7 @@ export async function updateJobState(
     'qa_no', 'reject_reason', 'loss_reason', 'bdc_submitted_at', 'quotation_sent_at', 'decided_at',
     'approved_at', 'site_code', 'site_code_at', 'agreement_signed_at', 'agreement_expires_at',
     'first_month_invoiced', 'invoice_recorded_at',
+    'execution_date', 'target_month', 'due_date', 'completed_at',
   ];
   const cols = Object.keys(extra).filter((k) => allowed.includes(k));
   const sets = ['stage = $3', 'status = $4', 'first_approver_id = $5', 'updated_at = NOW()',

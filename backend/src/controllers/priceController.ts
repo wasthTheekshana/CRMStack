@@ -5,6 +5,7 @@ import { applyAction } from '../lib/regularWorkflow';
 import { findConfigByTenantId } from '../models/tenantConfigModel';
 import { findJobByLeadId } from '../models/jobModel';
 import { countVersions, insertNextVersion, listVersions } from '../models/priceModel';
+import { jobRef } from '../lib/jobRef';
 import { jobVisibleTo, notifyTargets } from './jobController';
 
 /** GET /api/jobs/:leadId/prices — only roles that may see this job's price */
@@ -16,7 +17,7 @@ export async function listPrices(req: Request, res: Response) {
       res.status(404).json({ error: 'Job not found' });
       return;
     }
-    if (!canViewPrice(role, job.stage)) {
+    if (!canViewPrice(role, job.stage, job.track)) {
       res.status(403).json({ error: 'You cannot view prices for this job' });
       return;
     }
@@ -37,7 +38,7 @@ export async function addPrice(req: Request, res: Response) {
       return;
     }
     if (!canEditPrice(role)) {
-      res.status(403).json({ error: 'Only Controllers can add prices' });
+      res.status(403).json({ error: 'You cannot add prices' });
       return;
     }
 
@@ -86,7 +87,7 @@ export async function addPrice(req: Request, res: Response) {
         reason: 'Price revised: re-approval required',
       }] : []),
     ]);
-    void notifyTargets(job, result.notify, `Job #${job.serialNo}: price revised`, userId);
+    void notifyTargets(job, result.notify, `Job ${jobRef(job.track, job.serialNo)}: price revised`, userId);
 
     res.status(201).json(inserted.version);
   } catch (err) {

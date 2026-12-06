@@ -1,11 +1,12 @@
 import { Request, Response } from 'express';
-import { validateNewJob } from '../lib/jobInput';
+import { validateNewJob, validateNewSpecialJob } from '../lib/jobInput';
+import { jobRef } from '../lib/jobRef';
 import { recordAudit, actorOf } from '../lib/audit';
 import { findCompanyById, findOrCreateCompany } from '../models/companyModel';
 import { findLeadById } from '../models/leadModel';
 import { createNotification } from '../models/notificationModel';
 import {
-  ACTIONS, allowedActionsFor, applyAction, fieldsSetByAction, regularStageConfig, REGULAR_STAGES,
+  ACTIONS, allowedActionsFor, applyAction, fieldsSetByAction, allStageConfig,
   JobAction, NotifyTarget,
 } from '../lib/regularWorkflow';
 import { canSeeJob } from '../lib/jobVisibility';
@@ -18,8 +19,12 @@ import {
   Job, findJobByLeadId, insertJobWithLead, updateJobState,
 } from '../models/jobModel';
 
-const INTAKE_STAGE  = 'Site Survey';
-const INTAKE_STATUS = 'Pending BDC';
+type Track = 'regular' | 'special';
+/** Where a new inquiry lands. Special jobs skip the site survey and go straight to the OM's costing. */
+const INTAKE: Record<Track, { stage: string; status: string; label: string }> = {
+  regular: { stage: 'Site Survey', status: 'Pending BDC', label: 'Regular' },
+  special: { stage: 'Special Costing', status: 'Pending Costing', label: 'Special' },
+};
 
 /** Best-effort in-app notification: a failure here must never break the user's action. */
 export async function notifySafe(params: {
@@ -41,7 +46,7 @@ export async function notifyTargets(job: Job, targets: NotifyTarget[], title: st
     for (const userId of ids.filter((id) => id !== actorId)) {
       await notifySafe({
         tenantId: job.tenantId, userId, type: 'job_stage',
-        title, body: `Job #${job.serialNo} needs your attention.`,
+        title, body: `Job ${jobRef(job.track, job.serialNo)} needs your attention.`,
         link: `/?lead=${job.leadId}`,
       });
     }
@@ -52,7 +57,7 @@ export async function notifyTargets(job: Job, targets: NotifyTarget[], title: st
 export async function actOnJob(req: Request, res: Response) {
   try {
     const { role, userId, tenantId } = req.user!;
-    const { action, reason, qaNo, quotationSentAt, siteCode, agreementSignedAt, invoiced } = (req.body ?? {}) as Record<string, unknown>;
+    const { action, reason, qaNo, quotationSentAt, siteCode, agreementSignedAt, invoiced, executionDate, targetMonth, dueDate } = (req.body ?? {}) as Record<string, unknown>;
     if (typeof action !== 'string' || !(ACTIONS as readonly string[]).includes(action)) {
       res.status(400).json({ error: 'Unknown action' });
       return;
@@ -75,6 +80,9 @@ export async function actOnJob(req: Request, res: Response) {
       siteCode: typeof siteCode === 'string' ? siteCode : undefined,
       agreementSignedAt: typeof agreementSignedAt === 'string' ? agreementSignedAt : undefined,
       invoiced: typeof invoiced === 'boolean' ? invoiced : undefined,
+      executionDate: typeof executionDate === 'string' ? executionDate : undefined,
+      targetMonth: typeof targetMonth === 'string' ? targetMonth : undefined,
+      dueDate: typeof dueDate === 'string' ? dueDate : undefined,
     };
     const before = { stage: job.stage, status: job.status, firstApproverId: job.firstApproverId };
     const result = applyAction(before, action as JobAction, input, facts);
@@ -109,14 +117,14 @@ export async function actOnJob(req: Request, res: Response) {
       entries.push({ ...actor, entityType: 'lead', entityId: job.leadId, action: 'status_change' as const,
         field: 'status', oldValue: before.status, newValue: result.state.status, reason: reasonText });
     }
-    for (const field of ['site_code', 'agreement_signed_at', 'first_month_invoiced'] as const) {
-      if (extra[field] !== undefined) {
+    for (const field of ['site_code', 'agreement_signed_at', 'first_month_invoiced', 'execution_date', 'target_month', 'due_date'] as const) {
+      if (extra[field] !== undefined && extra[field] !== null) {
         entries.push({ ...actor, entityType: 'lead', entityId: job.leadId, action: 'update' as const,
           field, oldValue: null, newValue: String(extra[field]), reason: null });
       }
     }
     void recordAudit(entries);
-    void notifyTargets(job, result.notify, `Job #${job.serialNo}: ${result.state.status}`, userId);
+    void notifyTargets(job, result.notify, `Job ${jobRef(job.track, job.serialNo)}: ${result.state.status}`, userId);
 
     res.json({ stage: result.state.stage, status: result.state.status });
   } catch (err) {
@@ -125,7 +133,7 @@ export async function actOnJob(req: Request, res: Response) {
   }
 }
 
-/** POST /api/jobs/regular/seed-stages — admin only */
+/** POST /api/jobs/regular/seed-stages — admin only. Seeds the board with the stages of every track. */
 export async function seedRegularStages(req: Request, res: Response) {
   try {
     const { role, tenantId } = req.user!;
@@ -134,7 +142,8 @@ export async function seedRegularStages(req: Request, res: Response) {
       return;
     }
     const force = (req.body as { force?: unknown } | undefined)?.force === true;
-    const stray = await countLeadsOutsideStages(tenantId, REGULAR_STAGES);
+    const stages = allStageConfig();
+    const stray = await countLeadsOutsideStages(tenantId, stages.map((st) => st.name));
     if (stray > 0 && !force) {
       res.status(409).json({
         error: `${stray} existing lead(s) are in other stages and would disappear from the board. Resend with { "force": true } to apply anyway.`,
@@ -142,12 +151,12 @@ export async function seedRegularStages(req: Request, res: Response) {
       });
       return;
     }
-    await upsertConfig(tenantId, { salesStages: regularStageConfig() });
+    await upsertConfig(tenantId, { salesStages: stages });
     void recordAudit({
       ...actorOf(req), entityType: 'config', entityId: null, action: 'update',
-      field: 'salesStages', newValue: REGULAR_STAGES.join(', '),
+      field: 'salesStages', newValue: stages.map((st) => st.name).join(', '),
     });
-    res.json({ stages: regularStageConfig() });
+    res.json({ stages });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Server error' });
@@ -170,14 +179,20 @@ export async function listOperationManagers(req: Request, res: Response) {
 }
 
 /** POST /api/jobs/regular — sales and admin only */
-export async function createRegularJob(req: Request, res: Response) {
+export const createRegularJob = (req: Request, res: Response) => createJob(req, res, 'regular');
+
+/** POST /api/jobs/special — sales and admin only */
+export const createSpecialJob = (req: Request, res: Response) => createJob(req, res, 'special');
+
+async function createJob(req: Request, res: Response, track: Track) {
   try {
+    const intake = INTAKE[track];
     const { role, userId, tenantId, email } = req.user!;
     if (role !== 'sales' && role !== 'admin') {
       res.status(403).json({ error: 'Only Marketing / Sales can log an inquiry' });
       return;
     }
-    const parsed = validateNewJob(req.body);
+    const parsed = track === 'special' ? validateNewSpecialJob(req.body) : validateNewJob(req.body);
     if (!parsed.ok) {
       res.status(400).json({ error: parsed.error });
       return;
@@ -204,7 +219,7 @@ export async function createRegularJob(req: Request, res: Response) {
 
     const result = await insertJobWithLead({
       tenantId, ownerId: userId, ownerEmail: email, companyId, input,
-      stage: INTAKE_STAGE, status: INTAKE_STATUS,
+      track, stage: intake.stage, status: intake.status,
       leadLimit: req.tenant?.leadLimit ?? null,
     });
     if ('limitReached' in result) {
@@ -218,15 +233,17 @@ export async function createRegularJob(req: Request, res: Response) {
 
     void recordAudit({
       ...actorOf(req), entityType: 'lead', entityId: result.leadId, action: 'create',
-      field: 'job', newValue: `Regular job #${result.serialNo}`,
+      field: 'job', newValue: `${intake.label} job ${jobRef(track, result.serialNo)}`,
     });
     void notifySafe({
       tenantId, userId: input.omId, type: 'job_assigned',
-      title: `New inquiry #${result.serialNo}`,
-      body: `${input.companyName} (${input.division}) — schedule the site inspection and prepare the BDC.`,
+      title: `New ${intake.label} inquiry ${jobRef(track, result.serialNo)}`,
+      body: track === 'special'
+        ? `${input.companyName} (${input.division}) — enter the costing for this Special job.`
+        : `${input.companyName} (${input.division}) — schedule the site inspection and prepare the BDC.`,
       link: `/?lead=${result.leadId}`,
     });
-    res.status(201).json(result);
+    res.status(201).json({ ...result, ref: jobRef(track, result.serialNo) });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Server error' });
@@ -251,7 +268,7 @@ export async function getJob(req: Request, res: Response) {
       companyName: lead?.companyName ?? null,
       contacts: lead?.contacts ?? [],
       allowedActions: allowedActionsFor(state, role, userId, job.firstMonthInvoiced !== null),
-      priceVisible: canViewPrice(role, job.stage),
+      priceVisible: canViewPrice(role, job.stage, job.track),
     });
   } catch (err) {
     console.error(err);

@@ -163,7 +163,7 @@ export async function listLeads(req: Request, res: Response) {
     const leads = await findAllLeads(userId, tenantId, role);
     // Prices on job leads are hidden from roles that may not see them (defense in depth:
     // the amount is never stored on the lead, but nothing here should ever leak it).
-    res.json(leads.map((l) => (l.jobStage ? redactLead(l, canViewPrice(role, l.jobStage)) : l)));
+    res.json(leads.map((l) => (l.jobStage ? redactLead(l, canViewPrice(role, l.jobStage, l.jobTrack ?? undefined)) : l)));
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Server error' });
@@ -192,7 +192,7 @@ export async function getLead(req: Request, res: Response) {
     } else if (!seesAllRecords(role) && lead.ownerId !== userId) {
       res.status(403).json({ error: 'Access denied' }); return;
     }
-    res.json(job ? redactLead(lead, canViewPrice(role, job.stage)) : lead);
+    res.json(job ? redactLead(lead, canViewPrice(role, job.stage, job.track)) : lead);
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Server error' });
@@ -469,7 +469,7 @@ export async function updateLeadHandler(req: Request, res: Response) {
       });
     }
 
-    res.json(existingJob ? redactLead(lead, canViewPrice(req.user!.role, existingJob.stage)) : lead);
+    res.json(existingJob ? redactLead(lead, canViewPrice(req.user!.role, existingJob.stage, existingJob.track)) : lead);
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Server error' });

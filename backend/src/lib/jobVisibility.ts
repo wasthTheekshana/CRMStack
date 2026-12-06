@@ -8,6 +8,8 @@ import type { Role } from './permissions'
 
 export const QUEUE_STAGES = [
   'Costing', 'Rate Approval', 'Quotation Dispatch', 'Client Follow-Up', 'Awarded', 'Lost',
+  // Special track: management approves these, so approvers and the GM see them. Controllers never do.
+  'Special Costing', 'Special Quotation', 'Special Confirmation', 'Scheduled Backlog', 'Completed',
 ] as const
 
 const CONTROLLER_STAGES = ['Costing', 'Rate Approval', 'Quotation Dispatch', 'Client Follow-Up', 'Awarded'] as const

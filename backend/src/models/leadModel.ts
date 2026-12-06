@@ -18,6 +18,7 @@ export const mapLead = (row: Record<string, unknown>) => ({
   tenantId:         row.tenant_id,
   customFields:     row.custom_fields ?? {},
   jobStage:         (row.job_stage as string | undefined) ?? null,
+  jobTrack:         (row.job_track as string | undefined) ?? null,
   isDeleted:        row.is_deleted,
   deletedAt:        row.deleted_at,
   createdAt:        row.created_at,
@@ -29,7 +30,7 @@ export async function findAllLeads(userId: string, tenantId: string, role: Role)
   const base = `
     SELECT l.*,
            COALESCE(c.name, l.company_name) AS company_name,
-           j.stage AS job_stage
+           j.stage AS job_stage, j.track AS job_track
       FROM leads l
       LEFT JOIN companies c ON c.id = l.company_id AND c.tenant_id = l.tenant_id
       LEFT JOIN lead_jobs j ON j.lead_id = l.id AND j.tenant_id = l.tenant_id

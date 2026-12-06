@@ -13,15 +13,24 @@ export const MAX_PRICE_VERSIONS = 10
  * rules decide which stages each role may act at.
  */
 export function canEditPrice(role: Role): boolean {
-  return role === 'controller' || role === 'sales' || role === 'admin'
+  // The OM costs Special jobs; the workflow only offers add_price to them at Special stages.
+  return role === 'controller' || role === 'sales' || role === 'admin' || role === 'om'
 }
 
-const SALES_VISIBLE_STAGES = ['Quotation Dispatch', 'Client Follow-Up', 'Awarded', 'Lost']
+const SALES_VISIBLE_STAGES = [
+  'Quotation Dispatch', 'Client Follow-Up', 'Awarded', 'Lost',
+  'Special Quotation', 'Special Confirmation', 'Scheduled Backlog', 'Completed',
+]
 
-/** A4: admin/controller/approver/gm always; sales once the quote can go out; om and legal never. */
-export function canViewPrice(role: Role, stage: string): boolean {
+/**
+ * A4: admin/controller/approver/gm always; sales once the quote can go out; legal never.
+ * Q5 (ruling): the OM never sees a Regular rate, but costs Special jobs and so sees their rate
+ * (callers have already limited the OM to jobs assigned to them).
+ */
+export function canViewPrice(role: Role, stage: string, track?: string): boolean {
   if (role === 'admin' || role === 'controller' || role === 'approver' || role === 'gm') return true
   if (role === 'sales') return SALES_VISIBLE_STAGES.includes(stage)
+  if (role === 'om') return track === 'special' || track === 'petty'
   return false
 }
 
