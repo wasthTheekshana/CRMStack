@@ -175,10 +175,10 @@ export interface StageSummary { stage: string; count: number; value: number | nu
 export function summarize(rows: JobReportRow[], canSeePrice: (r: JobReportRow) => boolean) {
   const stages: StageSummary[] = allStageConfig().map((s) => {
     const inStage = rows.filter((r) => r.stage === s.name)
-    const visible = inStage.filter(canSeePrice)
+    const priced = inStage.filter((r) => canSeePrice(r) && r.latestAmount !== null)
     return {
       stage: s.name, count: inStage.length,
-      value: visible.length ? visible.reduce((sum, r) => sum + (r.latestAmount ?? 0), 0) : null,
+      value: priced.length ? priced.reduce((sum, r) => sum + (r.latestAmount ?? 0), 0) : null,
     }
   })
   return {

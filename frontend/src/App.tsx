@@ -22,6 +22,7 @@ import { PipelinePage } from '@/pages/shared/PipelinePage'
 import { AnalyticsPage } from '@/pages/shared/AnalyticsPage'
 import { LeadsPage } from '@/pages/shared/LeadsPage'
 import { ReportsPage } from '@/pages/shared/ReportsPage'
+import { JobOverviewPage } from '@/pages/shared/JobOverviewPage'
 import { ProfilePage } from '@/pages/shared/ProfilePage'
 import { SalesTargetsPage } from '@/pages/shared/SalesTargetsPage'
 import { DeletedLeadsPage } from '@/pages/shared/DeletedLeadsPage'
@@ -86,6 +87,7 @@ function App() {
         <Route path="analytics" element={<AnalyticsPage />} />
         <Route path="leads" element={<LeadsPage />} />
         <Route path="reports" element={<ReportsPage />} />
+        <Route path="job-overview" element={<JobOverviewPage />} />
         <Route path="profile" element={<ProfilePage />} />
         <Route path="targets" element={<SalesTargetsPage />} />
         <Route path="deleted-leads" element={<DeletedLeadsPage />} />

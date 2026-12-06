@@ -145,3 +145,46 @@ export const addPrice = (leadId: string, input: NewPriceInput) =>
     method: 'POST',
     body:   JSON.stringify(input),
   })
+
+// ─── Overview, alerts and exports ────────────────────────────────────────────────
+
+export interface StageSummary { stage: string; count: number; value: number | null }
+export interface JobAlert {
+  leadId: string; ref: string; company: string
+  kind: 'quote_stalled' | 'agreement_expiry' | 'execution_due' | 'execution_overdue'
+  severity: 'red' | 'amber'; message: string
+}
+export interface JobOverview {
+  total: number
+  stages: StageSummary[]
+  conversion: { quotationsSent: number; awarded: number; lost: number }
+  alerts: JobAlert[]
+}
+
+export const fetchOverview = (filter: { track?: string; division?: string } = {}) => {
+  const qs = new URLSearchParams(Object.entries(filter).filter(([, v]) => v) as [string, string][]).toString()
+  return apiFetch<JobOverview>(`/api/jobs/overview${qs ? `?${qs}` : ''}`)
+}
+
+export type ReportName = 'pending_agreements' | 'pending_site_codes' | 'pending_special' | 'funnel'
+
+/** Which roles may export which report. The server enforces the same rules. */
+export const REPORTS: { name: ReportName; label: string; roles: string[] }[] = [
+  { name: 'funnel',             label: 'Funnel and conversion',   roles: ['admin', 'sales', 'approver', 'gm'] },
+  { name: 'pending_agreements', label: 'Pending agreements',      roles: ['admin', 'legal', 'sales'] },
+  { name: 'pending_site_codes', label: 'Pending site codes',      roles: ['admin', 'controller', 'sales'] },
+  { name: 'pending_special',    label: 'Pending Special jobs',    roles: ['admin', 'sales', 'om', 'approver', 'gm'] },
+]
+
+/** Download a CSV report. Uses the session cookie, so it cannot be a plain link when the API is on another origin. */
+export async function downloadReport(name: ReportName): Promise<void> {
+  const { API_BASE_URL } = await import('@/config/api')
+  const res = await fetch(`${API_BASE_URL}/api/jobs/reports/${name}.csv`, { credentials: 'include' })
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `Export failed (${res.status})`)
+  const url = URL.createObjectURL(await res.blob())
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `${name}-${new Date().toISOString().slice(0, 10)}.csv`
+  a.click()
+  URL.revokeObjectURL(url)
+}

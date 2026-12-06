@@ -17,6 +17,7 @@ import {
   Trash2,
   Activity,
   ScrollText,
+  ClipboardList,
 } from 'lucide-react'
 import { cn } from '@/lib/utils/cn'
 import { useAuthStore, useIsAdmin } from '@/store/authStore'
@@ -105,6 +106,11 @@ export function Sidebar({ collapsed, onToggle, isMobile, onCloseMobile }: Sideba
       to: '/contacts',
       icon: <Users className="h-5 w-5 flex-shrink-0" />,
       label: 'Contacts',
+    },
+    {
+      to: '/job-overview',
+      icon: <ClipboardList className="h-5 w-5 flex-shrink-0" />,
+      label: 'Job Overview',
     },
     {
       to: '/reports',

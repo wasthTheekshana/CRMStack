@@ -149,6 +149,10 @@ describe('summarize', () => {
     const s = summarize(rows, () => true)
     expect(s.conversion).toEqual({ quotationsSent: 4, awarded: 2, lost: 1 })
   })
+  it('shows no value for a stage where no visible job has a price yet', () => {
+    const s = summarize([row({ stage: 'Site Survey', latestAmount: null })], () => true)
+    expect(s.stages.find((x) => x.stage === 'Site Survey')).toMatchObject({ count: 1, value: null })
+  })
   it('sums values only where the viewer may see the price', () => {
     const s = summarize(rows, (r) => r.stage !== 'Costing')
     expect(s.stages.find((x) => x.stage === 'Costing')).toMatchObject({ count: 1, value: null })
