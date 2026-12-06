@@ -51,7 +51,7 @@ export async function addPrice(req: Request, res: Response) {
     }
 
     const before = { stage: job.stage, status: job.status, firstApproverId: job.firstApproverId };
-    const result = applyAction(before, 'add_price', { role, userId }, { hasBdcAttachment: true, priceVersionCount: count });
+    const result = applyAction(before, 'add_price', { role, userId }, { hasBdcAttachment: true, priceVersionCount: count, invoiceRecorded: job.firstMonthInvoiced !== null });
     if (!result.ok) {
       res.status(400).json({ error: result.error });
       return;

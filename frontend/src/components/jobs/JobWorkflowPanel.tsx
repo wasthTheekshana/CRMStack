@@ -18,13 +18,16 @@ interface Props {
   onChanged?: () => void
 }
 
-type InputKind = 'reason' | 'qaNo' | 'date'
+type InputKind = 'reason' | 'qaNo' | 'date' | 'siteCode' | 'agreementDate' | 'yesno'
 const INPUT_FOR: Partial<Record<JobAction, { kind: InputKind; label: string }>> = {
   reject:           { kind: 'reason', label: 'Reason for rejecting (required)' },
   request_revision: { kind: 'reason', label: 'What needs revising? (required)' },
   lose:             { kind: 'reason', label: 'Reason the job was lost (required)' },
   complete_costing: { kind: 'qaNo',   label: 'QA / QAE reference number (required)' },
   send_quotation:   { kind: 'date',   label: 'Quotation sent date (required)' },
+  enter_site_code:  { kind: 'siteCode', label: 'Oracle site code (required)' },
+  sign_agreement:   { kind: 'agreementDate', label: 'Agreement signed date (required)' },
+  record_invoice:   { kind: 'yesno',  label: 'Was the first-month invoice raised?' },
 }
 
 export function JobWorkflowPanel({ leadId, onChanged }: Props) {
@@ -47,7 +50,7 @@ export function JobWorkflowPanel({ leadId, onChanged }: Props) {
 
   useEffect(() => { setLoading(true); load() }, [load])
 
-  const perform = async (action: JobAction, extra?: { reason?: string; qaNo?: string; quotationSentAt?: string }) => {
+  const perform = async (action: JobAction, extra?: { reason?: string; qaNo?: string; quotationSentAt?: string; siteCode?: string; agreementSignedAt?: string; invoiced?: boolean }) => {
     setBusy(true)
     setError(null)
     try {
@@ -75,7 +78,10 @@ export function JobWorkflowPanel({ leadId, onChanged }: Props) {
     const spec = INPUT_FOR[pending]!
     if (!value.trim()) { setError(`${spec.label.replace(' (required)', '')} is required`); return }
     void perform(pending, spec.kind === 'reason' ? { reason: value }
-      : spec.kind === 'qaNo' ? { qaNo: value } : { quotationSentAt: value })
+      : spec.kind === 'qaNo' ? { qaNo: value }
+      : spec.kind === 'siteCode' ? { siteCode: value }
+      : spec.kind === 'agreementDate' ? { agreementSignedAt: value }
+      : { quotationSentAt: value })
   }
 
   if (loading) {
@@ -98,6 +104,11 @@ export function JobWorkflowPanel({ leadId, onChanged }: Props) {
       <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
         {job.qaNo && (<><dt className="text-muted-foreground">QA / QAE no.</dt><dd>{job.qaNo}</dd></>)}
         {job.quotationSentAt && (<><dt className="text-muted-foreground">Quotation sent</dt><dd>{String(job.quotationSentAt).slice(0, 10)}</dd></>)}
+        {job.siteCode && (<><dt className="text-muted-foreground">Site code</dt><dd>{job.siteCode}</dd></>)}
+        {job.approvedAt && (<><dt className="text-muted-foreground">Rate approved</dt><dd>{String(job.approvedAt).slice(0, 10)}</dd></>)}
+        {job.agreementSignedAt && (<><dt className="text-muted-foreground">Agreement signed</dt><dd>{job.agreementSignedAt}</dd></>)}
+        {job.agreementExpiresAt && (<><dt className="text-muted-foreground">Agreement expires</dt><dd>{job.agreementExpiresAt}</dd></>)}
+        {job.firstMonthInvoiced !== null && (<><dt className="text-muted-foreground">First-month invoice</dt><dd>{job.firstMonthInvoiced ? 'Raised' : 'Not raised'}</dd></>)}
         {job.rejectReason && (<><dt className="text-muted-foreground">Rejected because</dt><dd>{job.rejectReason}</dd></>)}
         {job.lossReason && (<><dt className="text-muted-foreground">Lost because</dt><dd>{job.lossReason}</dd></>)}
       </dl>
@@ -126,17 +137,24 @@ export function JobWorkflowPanel({ leadId, onChanged }: Props) {
       {pending && spec && (
         <div className="rounded-md border p-3 space-y-2">
           <Label htmlFor="job-action-input">{spec.label}</Label>
-          {spec.kind === 'reason' ? (
+          {spec.kind === 'yesno' ? null : spec.kind === 'reason' ? (
             <Textarea id="job-action-input" value={value} maxLength={1000} onChange={(e) => setValue(e.target.value)} />
           ) : (
             <Input
               id="job-action-input" value={value} maxLength={100}
-              type={spec.kind === 'date' ? 'date' : 'text'}
+              type={spec.kind === 'date' || spec.kind === 'agreementDate' ? 'date' : 'text'}
               onChange={(e) => setValue(e.target.value)}
             />
           )}
           <div className="flex gap-2">
-            <Button size="sm" disabled={busy} onClick={confirmPending}>{busy ? 'Saving…' : 'Confirm'}</Button>
+            {spec.kind === 'yesno' ? (
+              <>
+                <Button size="sm" disabled={busy} onClick={() => void perform(pending, { invoiced: true })}>Yes, raised</Button>
+                <Button size="sm" variant="outline" disabled={busy} onClick={() => void perform(pending, { invoiced: false })}>No, not yet</Button>
+              </>
+            ) : (
+              <Button size="sm" disabled={busy} onClick={confirmPending}>{busy ? 'Saving…' : 'Confirm'}</Button>
+            )}
             <Button size="sm" variant="outline" disabled={busy} onClick={() => { setPending(null); setError(null) }}>Cancel</Button>
           </div>
         </div>

@@ -22,6 +22,11 @@ export const mapJob = (r: Record<string, unknown>) => ({
   bdcSubmittedAt:  r.bdc_submitted_at ?? null,
   quotationSentAt: r.quotation_sent_at ?? null,
   decidedAt:       r.decided_at ?? null,
+  approvedAt:      r.approved_at ?? null,
+  siteCode:        (r.site_code as string | null) ?? null,
+  agreementSignedAt:  (r.agreement_signed_at as string | null) ?? null,
+  agreementExpiresAt: (r.agreement_expires_at as string | null) ?? null,
+  firstMonthInvoiced: typeof r.first_month_invoiced === 'boolean' ? r.first_month_invoiced : null,
   ownerId:         (r.owner_id as string | undefined),
 });
 export type Job = ReturnType<typeof mapJob>;
@@ -88,7 +93,9 @@ export async function insertJobWithLead(p: {
 export async function findJobByLeadId(leadId: string, tenantId: string): Promise<Job | null> {
   const r = await query(
     `SELECT j.*, l.owner_id,
-            to_char(j.quotation_sent_at, 'YYYY-MM-DD') AS quotation_sent_at
+            to_char(j.quotation_sent_at, 'YYYY-MM-DD') AS quotation_sent_at,
+            to_char(j.agreement_signed_at, 'YYYY-MM-DD') AS agreement_signed_at,
+            to_char(j.agreement_expires_at, 'YYYY-MM-DD') AS agreement_expires_at
        FROM lead_jobs j JOIN leads l ON l.id = j.lead_id
       WHERE j.lead_id = $1 AND j.tenant_id = $2 AND l.is_deleted = FALSE`,
     [leadId, tenantId],
@@ -106,7 +113,11 @@ export async function updateJobState(
   leadId: string, tenantId: string, expected: JobState, state: JobState,
   extra: Record<string, unknown> = {},
 ): Promise<boolean> {
-  const allowed = ['qa_no', 'reject_reason', 'loss_reason', 'bdc_submitted_at', 'quotation_sent_at', 'decided_at'];
+  const allowed = [
+    'qa_no', 'reject_reason', 'loss_reason', 'bdc_submitted_at', 'quotation_sent_at', 'decided_at',
+    'approved_at', 'site_code', 'site_code_at', 'agreement_signed_at', 'agreement_expires_at',
+    'first_month_invoiced', 'invoice_recorded_at',
+  ];
   const cols = Object.keys(extra).filter((k) => allowed.includes(k));
   const sets = ['stage = $3', 'status = $4', 'first_approver_id = $5', 'updated_at = NOW()',
     ...cols.map((c, i) => `${c} = $${i + 9}`)];
@@ -116,7 +127,8 @@ export async function updateJobState(
     const upd = await client.query(
       `UPDATE lead_jobs SET ${sets.join(', ')}
         WHERE lead_id = $1 AND tenant_id = $2
-          AND stage = $6 AND status = $7 AND first_approver_id IS NOT DISTINCT FROM $8`,
+          AND stage = $6 AND status = $7 AND first_approver_id IS NOT DISTINCT FROM $8
+          ${cols.includes('first_month_invoiced') ? 'AND first_month_invoiced IS NULL' : ''}`,
       [leadId, tenantId, state.stage, state.status, state.firstApproverId,
        expected.stage, expected.status, expected.firstApproverId, ...cols.map((c) => extra[c])],
     );

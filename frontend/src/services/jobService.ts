@@ -3,6 +3,7 @@ import { apiFetch } from '@/config/api'
 export type JobAction =
   | 'reject' | 'schedule_site_visit' | 'submit_bdc' | 'start_costing' | 'complete_costing'
   | 'approve' | 'request_revision' | 'send_quotation' | 'award' | 'lose' | 'add_price'
+  | 'enter_site_code' | 'sign_agreement' | 'record_invoice'
 
 /** Labels for the action buttons. add_price has its own panel, so it is not a button here. */
 export const JOB_ACTION_LABELS: Record<JobAction, string> = {
@@ -17,6 +18,9 @@ export const JOB_ACTION_LABELS: Record<JobAction, string> = {
   award:               'Mark awarded',
   lose:                'Mark lost',
   add_price:           'Add price',
+  enter_site_code:     'Enter site code',
+  sign_agreement:      'Record agreement signed',
+  record_invoice:      'Record first-month invoice',
 }
 
 export const DIVISIONS = ['Janitorial', 'Pest Control', 'Tea Service', 'Special Jobs'] as const
@@ -43,6 +47,11 @@ export interface JobDetail {
   quotationSentAt: string | null
   rejectReason:    string | null
   lossReason:      string | null
+  approvedAt:         string | null
+  siteCode:           string | null
+  agreementSignedAt:  string | null
+  agreementExpiresAt: string | null
+  firstMonthInvoiced: boolean | null
   allowedActions:  JobAction[]
   priceVisible:    boolean
 }
@@ -79,6 +88,9 @@ export interface ActionPayload {
   reason?:          string
   qaNo?:            string
   quotationSentAt?: string
+  siteCode?:          string
+  agreementSignedAt?: string
+  invoiced?:          boolean
 }
 
 export const runJobAction = (leadId: string, payload: ActionPayload) =>

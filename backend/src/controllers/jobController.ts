@@ -52,7 +52,7 @@ export async function notifyTargets(job: Job, targets: NotifyTarget[], title: st
 export async function actOnJob(req: Request, res: Response) {
   try {
     const { role, userId, tenantId } = req.user!;
-    const { action, reason, qaNo, quotationSentAt } = (req.body ?? {}) as Record<string, unknown>;
+    const { action, reason, qaNo, quotationSentAt, siteCode, agreementSignedAt, invoiced } = (req.body ?? {}) as Record<string, unknown>;
     if (typeof action !== 'string' || !(ACTIONS as readonly string[]).includes(action)) {
       res.status(400).json({ error: 'Unknown action' });
       return;
@@ -65,12 +65,16 @@ export async function actOnJob(req: Request, res: Response) {
     const facts = {
       hasBdcAttachment: (await countAttachmentsByCategory(tenantId, job.leadId, 'bdc')) > 0,
       priceVersionCount: await countVersions(job.leadId, tenantId),
+      invoiceRecorded: job.firstMonthInvoiced !== null,
     };
     const input = {
       role, userId,
       reason: typeof reason === 'string' ? reason : undefined,
       qaNo: typeof qaNo === 'string' ? qaNo : undefined,
       quotationSentAt: typeof quotationSentAt === 'string' ? quotationSentAt : undefined,
+      siteCode: typeof siteCode === 'string' ? siteCode : undefined,
+      agreementSignedAt: typeof agreementSignedAt === 'string' ? agreementSignedAt : undefined,
+      invoiced: typeof invoiced === 'boolean' ? invoiced : undefined,
     };
     const before = { stage: job.stage, status: job.status, firstApproverId: job.firstApproverId };
     const result = applyAction(before, action as JobAction, input, facts);
@@ -78,8 +82,17 @@ export async function actOnJob(req: Request, res: Response) {
       res.status(400).json({ error: result.error });
       return;
     }
-    const applied = await updateJobState(
-      job.leadId, tenantId, before, result.state, fieldsSetByAction(action as JobAction, input, new Date()));
+    const extra = fieldsSetByAction(action as JobAction, input, new Date(), before);
+    let applied: boolean;
+    try {
+      applied = await updateJobState(job.leadId, tenantId, before, result.state, extra);
+    } catch (err) {
+      if ((err as { code?: string }).code === '23505') {
+        res.status(400).json({ error: 'That site code is already used by another job' });
+        return;
+      }
+      throw err;
+    }
     if (!applied) {
       res.status(409).json({ error: 'This job was just updated by someone else. Reload and try again.' });
       return;
@@ -95,6 +108,12 @@ export async function actOnJob(req: Request, res: Response) {
     if (before.status !== result.state.status) {
       entries.push({ ...actor, entityType: 'lead', entityId: job.leadId, action: 'status_change' as const,
         field: 'status', oldValue: before.status, newValue: result.state.status, reason: reasonText });
+    }
+    for (const field of ['site_code', 'agreement_signed_at', 'first_month_invoiced'] as const) {
+      if (extra[field] !== undefined) {
+        entries.push({ ...actor, entityType: 'lead', entityId: job.leadId, action: 'update' as const,
+          field, oldValue: null, newValue: String(extra[field]), reason: null });
+      }
     }
     void recordAudit(entries);
     void notifyTargets(job, result.notify, `Job #${job.serialNo}: ${result.state.status}`, userId);
@@ -231,7 +250,7 @@ export async function getJob(req: Request, res: Response) {
       ...job,
       companyName: lead?.companyName ?? null,
       contacts: lead?.contacts ?? [],
-      allowedActions: allowedActionsFor(state, role, userId),
+      allowedActions: allowedActionsFor(state, role, userId, job.firstMonthInvoiced !== null),
       priceVisible: canViewPrice(role, job.stage),
     });
   } catch (err) {

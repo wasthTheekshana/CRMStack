@@ -1,4 +1,4 @@
-import { REGULAR_STAGES, regularStageConfig, lockedFieldChange, allowedActionsFor, applyAction, fieldsSetByAction, JobState, ActionFacts, ActionInput, JobAction } from '../lib/regularWorkflow'
+import { REGULAR_STAGES, regularStageConfig, lockedFieldChange, allowedActionsFor, applyAction, fieldsSetByAction, agreementExpiry, isValidIsoDate, JobState, ActionFacts, ActionInput, JobAction } from '../lib/regularWorkflow'
 
 describe('allowedActionsFor', () => {
   it('sales at Quotation Dispatch may only send the quotation', () => {
@@ -31,7 +31,8 @@ describe('allowedActionsFor', () => {
   it('om and legal get nothing at Costing; terminal jobs offer nothing', () => {
     expect(allowedActionsFor(st('Costing', 'In Progress'), 'om', 'u1')).toEqual([])
     expect(allowedActionsFor(st('Costing', 'In Progress'), 'legal', 'u1')).toEqual([])
-    expect(allowedActionsFor(st('Awarded', 'Awarded'), 'admin', 'u1')).toEqual([])
+    expect(allowedActionsFor(st('Lost', 'Lost'), 'admin', 'u1')).toEqual([])
+    expect(allowedActionsFor(st('Rejected', 'Rejected'), 'admin', 'u1')).toEqual([])
   })
   it('reject is offered from Site Survey (jobs are created there)', () => {
     ok(st('Site Survey', 'Pending BDC'), 'reject', inp('sales', { reason: 'Not viable' }))
@@ -100,7 +101,7 @@ describe('fieldsSetByAction', () => {
 })
 
 const st = (stage: string, status: string, firstApproverId: string | null = null): JobState => ({ stage, status, firstApproverId })
-const facts = (o: Partial<ActionFacts> = {}): ActionFacts => ({ hasBdcAttachment: true, priceVersionCount: 1, ...o })
+const facts = (o: Partial<ActionFacts> = {}): ActionFacts => ({ hasBdcAttachment: true, priceVersionCount: 1, invoiceRecorded: false, ...o })
 const inp = (role: ActionInput['role'], o: Partial<ActionInput> = {}): ActionInput => ({ role, userId: 'u1', ...o })
 
 function ok(state: JobState, action: JobAction, input: ActionInput, f = facts()) {
@@ -241,5 +242,95 @@ describe('applyAction — refusals', () => {
   it('terminal stages accept nothing', () => {
     err(st('Awarded', 'Awarded'), 'award', inp('sales'))
     err(st('Lost', 'Lost'), 'lose', inp('sales', { reason: 'x' }))
+  })
+})
+
+describe('Awarded branch (site code, legal agreement, first-month invoice)', () => {
+  const NONE = 'Awarded', SITE = 'Site Code Entered', AGR = 'Agreement Signed', BOTH = 'Site Code & Agreement Done'
+
+  it('award notifies controllers and legal', () => {
+    expect(ok(st('Client Follow-Up', 'Awaiting Confirmation'), 'award', inp('sales')).notify).toEqual(['controller', 'legal'])
+  })
+  it('the controller enters the site code; it needs a value', () => {
+    const r = ok(st('Awarded', NONE), 'enter_site_code', inp('controller', { siteCode: ' S-101 ' }))
+    expect(r.state).toMatchObject({ stage: 'Awarded', status: SITE })
+    expect(r.notify).toEqual(['sales'])
+    err(st('Awarded', NONE), 'enter_site_code', inp('controller'))
+    err(st('Awarded', NONE), 'enter_site_code', inp('controller', { siteCode: '  ' }))
+  })
+  it('site code and agreement are parallel and reach Done in either order', () => {
+    expect(ok(st('Awarded', AGR), 'enter_site_code', inp('controller', { siteCode: 'S1' })).state.status).toBe(BOTH)
+    expect(ok(st('Awarded', SITE), 'sign_agreement', inp('legal', { agreementSignedAt: '2026-12-01' })).state.status).toBe(BOTH)
+    expect(ok(st('Awarded', NONE), 'sign_agreement', inp('legal', { agreementSignedAt: '2026-12-01' })).state.status).toBe(AGR)
+  })
+  it('each step happens once', () => {
+    err(st('Awarded', SITE), 'enter_site_code', inp('controller', { siteCode: 'S2' }))
+    err(st('Awarded', BOTH), 'enter_site_code', inp('controller', { siteCode: 'S2' }))
+    err(st('Awarded', AGR), 'sign_agreement', inp('legal', { agreementSignedAt: '2026-12-01' }))
+    err(st('Awarded', BOTH), 'sign_agreement', inp('legal', { agreementSignedAt: '2026-12-01' }))
+  })
+  it('the agreement needs a valid signed date that is not in the future', () => {
+    err(st('Awarded', NONE), 'sign_agreement', inp('legal'))
+    err(st('Awarded', NONE), 'sign_agreement', inp('legal', { agreementSignedAt: '2026-02-30' }))
+    err(st('Awarded', NONE), 'sign_agreement', inp('legal', { agreementSignedAt: 'tomorrow' }))
+    err(st('Awarded', NONE), 'sign_agreement', inp('legal', { agreementSignedAt: '2999-01-01' }))
+  })
+  it('only the right roles act', () => {
+    err(st('Awarded', NONE), 'enter_site_code', inp('sales', { siteCode: 'S' }))
+    err(st('Awarded', NONE), 'enter_site_code', inp('legal', { siteCode: 'S' }))
+    err(st('Awarded', NONE), 'sign_agreement', inp('controller', { agreementSignedAt: '2026-12-01' }))
+    err(st('Awarded', NONE), 'sign_agreement', inp('om', { agreementSignedAt: '2026-12-01' }))
+    ok(st('Awarded', NONE), 'sign_agreement', inp('sales', { agreementSignedAt: '2026-12-01' }))
+    ok(st('Awarded', NONE), 'enter_site_code', inp('admin', { siteCode: 'S' }))
+  })
+  it('the first-month invoice is recorded by sales only after the site code exists, once', () => {
+    err(st('Awarded', NONE), 'record_invoice', inp('sales', { invoiced: true }), facts({ invoiceRecorded: false }))
+    err(st('Awarded', AGR), 'record_invoice', inp('sales', { invoiced: true }), facts({ invoiceRecorded: false }))
+    for (const status of [SITE, BOTH]) {
+      const r = ok(st('Awarded', status), 'record_invoice', inp('sales', { invoiced: false }), facts({ invoiceRecorded: false }))
+      expect(r.state).toMatchObject({ stage: 'Awarded', status })
+    }
+    err(st('Awarded', SITE), 'record_invoice', inp('sales'), facts({ invoiceRecorded: false }))
+    err(st('Awarded', SITE), 'record_invoice', inp('sales', { invoiced: true }), facts({ invoiceRecorded: true }))
+    err(st('Awarded', SITE), 'record_invoice', inp('controller', { invoiced: true }), facts({ invoiceRecorded: false }))
+  })
+  it('allowedActionsFor lists the open steps per role', () => {
+    expect(allowedActionsFor(st('Awarded', NONE), 'controller', 'u1')).toEqual(['enter_site_code'])
+    expect(allowedActionsFor(st('Awarded', NONE), 'legal', 'u1')).toEqual(['sign_agreement'])
+    expect(allowedActionsFor(st('Awarded', SITE), 'sales', 'u1')).toEqual(['sign_agreement', 'record_invoice'])
+    expect(allowedActionsFor(st('Awarded', BOTH), 'legal', 'u1')).toEqual([])
+  })
+  it('record_invoice is no longer offered once the invoice is recorded', () => {
+    expect(allowedActionsFor(st('Awarded', SITE), 'sales', 'u1', true)).toEqual(['sign_agreement'])
+  })
+  it('fieldsSetByAction records the Awarded columns', () => {
+    const now = new Date('2026-12-06T00:00:00Z')
+    expect(fieldsSetByAction('enter_site_code', inp('controller', { siteCode: ' S-101 ' }), now))
+      .toEqual({ site_code: 'S-101', site_code_at: now })
+    expect(fieldsSetByAction('sign_agreement', inp('legal', { agreementSignedAt: '2026-12-01' }), now))
+      .toEqual({ agreement_signed_at: '2026-12-01', agreement_expires_at: '2027-12-01' })
+    expect(fieldsSetByAction('record_invoice', inp('sales', { invoiced: true }), now))
+      .toEqual({ first_month_invoiced: true, invoice_recorded_at: now })
+  })
+  it('the GM approval stamps the job-approved date (rate validity starts at agreement)', () => {
+    const now = new Date('2026-12-06T00:00:00Z')
+    expect(fieldsSetByAction('approve', inp('gm'), now, st('Rate Approval', 'Pending GM Approval', 'a1'))).toEqual({ approved_at: now })
+    expect(fieldsSetByAction('approve', inp('approver'), now, st('Rate Approval', 'Pending Chaminda Approval'))).toEqual({})
+  })
+})
+
+describe('agreementExpiry and isValidIsoDate', () => {
+  it('adds one year', () => {
+    expect(agreementExpiry('2026-12-01')).toBe('2027-12-01')
+    expect(agreementExpiry('2026-12-31')).toBe('2027-12-31')
+  })
+  it('a leap day expires on the last day of February the next year', () => {
+    expect(agreementExpiry('2028-02-29')).toBe('2029-02-28')
+  })
+  it('validates real calendar dates only', () => {
+    expect(isValidIsoDate('2026-12-01')).toBe(true)
+    expect(isValidIsoDate('2026-02-30')).toBe(false)
+    expect(isValidIsoDate('2026-1-1')).toBe(false)
+    expect(isValidIsoDate('')).toBe(false)
   })
 })

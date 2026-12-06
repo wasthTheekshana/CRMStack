@@ -22,10 +22,14 @@ export type JobState = { stage: string; status: string; firstApproverId: string 
 export type JobAction =
   | 'reject' | 'schedule_site_visit' | 'submit_bdc' | 'start_costing' | 'complete_costing'
   | 'approve' | 'request_revision' | 'send_quotation' | 'award' | 'lose' | 'add_price'
+  | 'enter_site_code' | 'sign_agreement' | 'record_invoice'
 
-export type ActionFacts = { hasBdcAttachment: boolean; priceVersionCount: number }
-export type ActionInput = { role: Role; userId: string; reason?: string; qaNo?: string; quotationSentAt?: string }
-export type NotifyTarget = 'om' | 'controller' | 'approver' | 'gm' | 'sales'
+export type ActionFacts = { hasBdcAttachment: boolean; priceVersionCount: number; invoiceRecorded: boolean }
+export type ActionInput = {
+  role: Role; userId: string; reason?: string; qaNo?: string; quotationSentAt?: string
+  siteCode?: string; agreementSignedAt?: string; invoiced?: boolean
+}
+export type NotifyTarget = 'om' | 'controller' | 'approver' | 'gm' | 'sales' | 'legal'
 
 export type ActionResult =
   | { ok: true; state: JobState; notify: NotifyTarget[] }
@@ -44,8 +48,60 @@ type Rule = {
 const present = (v: string | undefined) => typeof v === 'string' && v.trim().length > 0
 const needReason = (label: string) => (_s: JobState, i: ActionInput) =>
   present(i.reason) ? null : `${label} is required`
+/** True for a real calendar date written YYYY-MM-DD. */
+export function isValidIsoDate(v: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return false
+  const d = new Date(`${v}T00:00:00Z`)
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v
+}
+
+/** The agreement runs one year from its signed date (a 29 February start ends on 28 February). */
+export function agreementExpiry(signedAt: string): string {
+  const [y, m, d] = signedAt.split('-').map(Number)
+  const lastDay = new Date(Date.UTC(y + 1, m, 0)).getUTCDate()
+  const day = Math.min(d, lastDay)
+  return `${y + 1}-${String(m).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+}
+
+const todayIso = () => new Date().toISOString().slice(0, 10)
+
+// Statuses inside the Awarded stage. Site code (Controllers) and the legal agreement run in parallel.
+const AWARDED = 'Awarded'
+const SITE_DONE = 'Site Code Entered'
+const AGREEMENT_DONE = 'Agreement Signed'
+const BOTH_DONE = 'Site Code & Agreement Done'
+
 const to = (stage: string, status: string, firstApproverId: string | null = null): JobState =>
   ({ stage, status, firstApproverId })
+
+function siteCodeRules(): Rule[] {
+  const base = {
+    action: 'enter_site_code' as const, roles: ['controller', 'admin'] as Role[],
+    check: (_s: JobState, i: ActionInput) => (present(i.siteCode) ? null : 'The Oracle site code is required'),
+    notify: ['sales'] as NotifyTarget[],
+  }
+  return [
+    { ...base, from: [{ stage: 'Awarded', status: AWARDED }], to: () => to('Awarded', SITE_DONE) },
+    { ...base, from: [{ stage: 'Awarded', status: AGREEMENT_DONE }], to: () => to('Awarded', BOTH_DONE) },
+  ]
+}
+
+function agreementRules(): Rule[] {
+  const base = {
+    action: 'sign_agreement' as const, roles: ['legal', 'sales', 'admin'] as Role[],
+    check: (_s: JobState, i: ActionInput) => {
+      const d = i.agreementSignedAt?.trim()
+      if (!d) return 'The agreement signed date is required'
+      if (!isValidIsoDate(d)) return 'The agreement signed date is not a valid date'
+      return d > todayIso() ? 'The agreement signed date cannot be in the future' : null
+    },
+    notify: [] as NotifyTarget[],
+  }
+  return [
+    { ...base, from: [{ stage: 'Awarded', status: AWARDED }], to: () => to('Awarded', AGREEMENT_DONE) },
+    { ...base, from: [{ stage: 'Awarded', status: SITE_DONE }], to: () => to('Awarded', BOTH_DONE) },
+  ]
+}
 
 const RULES: Rule[] = [
   {
@@ -98,7 +154,7 @@ const RULES: Rule[] = [
   },
   {
     action: 'award', from: [{ stage: 'Client Follow-Up' }], roles: ['sales', 'admin'],
-    to: () => to('Awarded', 'Awarded'), notify: [],
+    to: () => to('Awarded', AWARDED), notify: ['controller', 'legal'],
   },
   {
     action: 'lose', from: [{ stage: 'Client Follow-Up' }], roles: ['sales', 'admin'],
@@ -111,6 +167,16 @@ const RULES: Rule[] = [
     action: 'add_price', from: [{ stage: 'Costing' }, { stage: 'Rate Approval' }], roles: ['controller', 'admin'],
     to: (s) => (s.stage === 'Rate Approval' ? to('Rate Approval', 'Pending Chaminda Approval') : s),
     notify: (s) => (s.stage === 'Rate Approval' ? ['approver'] : []),
+  },
+  ...siteCodeRules(),
+  ...agreementRules(),
+  {
+    // Stage 10: after the site code exists, sales record whether the first-month invoice was raised.
+    action: 'record_invoice', from: [{ stage: 'Awarded', status: SITE_DONE }, { stage: 'Awarded', status: BOTH_DONE }],
+    roles: ['sales', 'admin'],
+    check: (_s, i, f) => (typeof i.invoiced !== 'boolean' ? 'Say whether the first-month invoice was raised (Yes or No)'
+      : f.invoiceRecorded ? 'The first-month invoice has already been recorded' : null),
+    to: (s) => s, notify: [],
   },
   {
     // A1/A2: once the quote is out, sales revise the rate and it goes through approval again.
@@ -161,8 +227,17 @@ export function regularStageConfig() {
 }
 
 /** Extra lead_jobs columns an action writes (column name → value). */
-export function fieldsSetByAction(action: JobAction, input: ActionInput, now: Date): Record<string, unknown> {
+export function fieldsSetByAction(
+  action: JobAction, input: ActionInput, now: Date, before?: JobState,
+): Record<string, unknown> {
   switch (action) {
+    case 'approve':        return before?.status === 'Pending GM Approval' ? { approved_at: now } : {}
+    case 'enter_site_code': return { site_code: input.siteCode!.trim(), site_code_at: now }
+    case 'sign_agreement': {
+      const d = input.agreementSignedAt!.trim()
+      return { agreement_signed_at: d, agreement_expires_at: agreementExpiry(d) }
+    }
+    case 'record_invoice': return { first_month_invoiced: input.invoiced, invoice_recorded_at: now }
     case 'submit_bdc':     return { bdc_submitted_at: now }
     case 'complete_costing': return { qa_no: input.qaNo!.trim() }
     case 'send_quotation': return { quotation_sent_at: input.quotationSentAt!.trim() }
@@ -176,6 +251,7 @@ export function fieldsSetByAction(action: JobAction, input: ActionInput, now: Da
 export const ACTIONS: readonly JobAction[] = [
   'reject', 'schedule_site_visit', 'submit_bdc', 'start_costing', 'complete_costing',
   'approve', 'request_revision', 'send_quotation', 'award', 'lose', 'add_price',
+  'enter_site_code', 'sign_agreement', 'record_invoice',
 ]
 
 /**
@@ -183,9 +259,12 @@ export const ACTIONS: readonly JobAction[] = [
  * Missing inputs (reason, QA number, BDC upload, a price) do not hide an action:
  * the server then explains what is missing when it is attempted.
  */
-export function allowedActionsFor(state: JobState, role: Role, userId: string): JobAction[] {
-  const input: ActionInput = { role, userId, reason: 'x', qaNo: 'x', quotationSentAt: '2000-01-01' }
-  const facts: ActionFacts = { hasBdcAttachment: true, priceVersionCount: 1 }
+export function allowedActionsFor(state: JobState, role: Role, userId: string, invoiceRecorded = false): JobAction[] {
+  const input: ActionInput = {
+    role, userId, reason: 'x', qaNo: 'x', quotationSentAt: '2000-01-01',
+    siteCode: 'x', agreementSignedAt: '2000-01-01', invoiced: true,
+  }
+  const facts: ActionFacts = { hasBdcAttachment: true, priceVersionCount: 1, invoiceRecorded }
   return ACTIONS.filter((a) => applyAction(state, a, input, facts).ok)
 }
 
