@@ -8,8 +8,8 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { PricePanel } from '@/components/jobs/PricePanel'
 import {
-  fetchJob, runJobAction, JOB_ACTION_LABELS,
-  type JobAction, type JobDetail,
+  fetchJob, runJobAction, jobRef, JOB_ACTION_LABELS,
+  type ActionPayload, type JobAction, type JobDetail,
 } from '@/services/jobService'
 
 interface Props {
@@ -30,11 +30,18 @@ const INPUT_FOR: Partial<Record<JobAction, { kind: InputKind; label: string }>> 
   record_invoice:   { kind: 'yesno',  label: 'Was the first-month invoice raised?' },
 }
 
+/** Special jobs are costed by the OM without a QA number, so that step asks for nothing. */
+const inputFor = (action: JobAction, track: string | undefined) =>
+  track === 'special' && action === 'complete_costing' ? undefined : INPUT_FOR[action]
+
+const EMPTY_QUOTE = { sent: '', exec: '', month: '', due: '' }
+
 export function JobWorkflowPanel({ leadId, onChanged }: Props) {
   const [job, setJob]         = useState<JobDetail | null>(null)
   const [loading, setLoading] = useState(true)
   const [pending, setPending] = useState<JobAction | null>(null)
   const [value, setValue]     = useState('')
+  const [quote, setQuote]     = useState(EMPTY_QUOTE)
   const [busy, setBusy]       = useState(false)
   const [error, setError]     = useState<string | null>(null)
 
@@ -50,7 +57,7 @@ export function JobWorkflowPanel({ leadId, onChanged }: Props) {
 
   useEffect(() => { setLoading(true); load() }, [load])
 
-  const perform = async (action: JobAction, extra?: { reason?: string; qaNo?: string; quotationSentAt?: string; siteCode?: string; agreementSignedAt?: string; invoiced?: boolean }) => {
+  const perform = async (action: JobAction, extra?: Omit<ActionPayload, 'action'>) => {
     setBusy(true)
     setError(null)
     try {
@@ -58,6 +65,7 @@ export function JobWorkflowPanel({ leadId, onChanged }: Props) {
       toast.success(`${JOB_ACTION_LABELS[action]} done`)
       setPending(null)
       setValue('')
+      setQuote(EMPTY_QUOTE)
       await load()
       onChanged?.()
     } catch (err) {
@@ -69,12 +77,25 @@ export function JobWorkflowPanel({ leadId, onChanged }: Props) {
 
   const choose = (action: JobAction) => {
     setError(null)
-    if (INPUT_FOR[action]) { setPending(action); setValue(''); return }
+    if (inputFor(action, job?.track)) { setPending(action); setValue(''); setQuote(EMPTY_QUOTE); return }
     void perform(action)
   }
 
+  const isSpecialQuote = job?.track === 'special' && pending === 'send_quotation'
+
   const confirmPending = () => {
     if (!pending) return
+    if (isSpecialQuote) {
+      if (!quote.sent) { setError('Quotation sent date is required'); return }
+      if (!quote.due) { setError('Due / expiry date is required'); return }
+      if (!quote.exec && !quote.month) { setError('Enter a scheduled execution date or a target month'); return }
+      void perform(pending, {
+        quotationSentAt: quote.sent, dueDate: quote.due,
+        ...(quote.exec ? { executionDate: quote.exec } : {}),
+        ...(quote.month ? { targetMonth: quote.month } : {}),
+      })
+      return
+    }
     const spec = INPUT_FOR[pending]!
     if (!value.trim()) { setError(`${spec.label.replace(' (required)', '')} is required`); return }
     void perform(pending, spec.kind === 'reason' ? { reason: value }
@@ -90,12 +111,13 @@ export function JobWorkflowPanel({ leadId, onChanged }: Props) {
   if (!job) return <p className="text-sm text-muted-foreground py-4">This lead is not a job.</p>
 
   const buttons = job.allowedActions.filter((a) => a !== 'add_price')
-  const spec = pending ? INPUT_FOR[pending] : null
+  const spec = pending ? inputFor(pending, job.track) : null
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm font-semibold">Job #{job.serialNo}</span>
+        <span className="text-sm font-semibold">Job {jobRef(job.track, job.serialNo)}</span>
+        {job.company && <Badge variant="outline">{job.company}</Badge>}
         <Badge variant="secondary">{job.division}</Badge>
         <Badge>{job.stage}</Badge>
         <Badge variant="outline">{job.status}</Badge>
@@ -109,6 +131,14 @@ export function JobWorkflowPanel({ leadId, onChanged }: Props) {
         {job.agreementSignedAt && (<><dt className="text-muted-foreground">Agreement signed</dt><dd>{job.agreementSignedAt}</dd></>)}
         {job.agreementExpiresAt && (<><dt className="text-muted-foreground">Agreement expires</dt><dd>{job.agreementExpiresAt}</dd></>)}
         {job.firstMonthInvoiced !== null && (<><dt className="text-muted-foreground">First-month invoice</dt><dd>{job.firstMonthInvoiced ? 'Raised' : 'Not raised'}</dd></>)}
+        {job.executionDate && (<><dt className="text-muted-foreground">Scheduled execution</dt><dd>{job.executionDate}</dd></>)}
+        {!job.executionDate && job.targetMonth && (<><dt className="text-muted-foreground">Target month</dt><dd>{job.targetMonth}</dd></>)}
+        {job.dueDate && (<><dt className="text-muted-foreground">Due / expiry</dt><dd>{job.dueDate}</dd></>)}
+        {job.completedAt && (<><dt className="text-muted-foreground">Completed</dt><dd>{String(job.completedAt).slice(0, 10)}</dd></>)}
+        {job.customerType && (<><dt className="text-muted-foreground">Customer</dt><dd>{job.customerType}</dd></>)}
+        {job.promotedBy && (<><dt className="text-muted-foreground">Promoted by</dt><dd>{job.promotedBy}</dd></>)}
+        {job.inspectedBy && (<><dt className="text-muted-foreground">Inspected by</dt><dd>{job.inspectedBy}</dd></>)}
+        {job.quotationPreparedBy && (<><dt className="text-muted-foreground">Quotation prepared by</dt><dd>{job.quotationPreparedBy}</dd></>)}
         {job.rejectReason && (<><dt className="text-muted-foreground">Rejected because</dt><dd>{job.rejectReason}</dd></>)}
         {job.lossReason && (<><dt className="text-muted-foreground">Lost because</dt><dd>{job.lossReason}</dd></>)}
       </dl>
@@ -136,8 +166,29 @@ export function JobWorkflowPanel({ leadId, onChanged }: Props) {
 
       {pending && spec && (
         <div className="rounded-md border p-3 space-y-2">
-          <Label htmlFor="job-action-input">{spec.label}</Label>
-          {spec.kind === 'yesno' ? null : spec.kind === 'reason' ? (
+          {isSpecialQuote ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="sq-sent">Quotation sent date (required)</Label>
+                <Input id="sq-sent" type="date" value={quote.sent} onChange={(e) => setQuote({ ...quote, sent: e.target.value })} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="sq-due">Due / expiry date (required)</Label>
+                <Input id="sq-due" type="date" value={quote.due} onChange={(e) => setQuote({ ...quote, due: e.target.value })} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="sq-exec">Scheduled execution date</Label>
+                <Input id="sq-exec" type="date" value={quote.exec} onChange={(e) => setQuote({ ...quote, exec: e.target.value })} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="sq-month">…or target month</Label>
+                <Input id="sq-month" type="month" value={quote.month} onChange={(e) => setQuote({ ...quote, month: e.target.value })} />
+              </div>
+            </div>
+          ) : (
+            <Label htmlFor="job-action-input">{spec.label}</Label>
+          )}
+          {isSpecialQuote ? null : spec.kind === 'yesno' ? null : spec.kind === 'reason' ? (
             <Textarea id="job-action-input" value={value} maxLength={1000} onChange={(e) => setValue(e.target.value)} />
           ) : (
             <Input

@@ -84,7 +84,7 @@ export function LeadsPage() {
   const { leads, isLoading, createLead, updateLead, deleteLead, reassignLead, bulkUpdate, bulkDelete, refetch } = useLeads()
   const isAdmin = useIsAdmin()
   const canLogJob = isAdmin || useIsSales()
-  const [showNewJob, setShowNewJob] = useState(false)
+  const [newJobTrack, setNewJobTrack] = useState<'regular' | 'special' | null>(null)
   const salesStages = useSalesStages()
   const getStageColor = useStageColor()
   const cfConfigs = useCustomFields()
@@ -331,10 +331,16 @@ export function LeadsPage() {
           </Button>
         )}
         {canLogJob && (
-          <Button variant="outline" onClick={() => setShowNewJob(true)} className="w-full sm:w-auto">
-            <Plus className="h-4 w-4 mr-2" />
-            New Regular Job
-          </Button>
+          <>
+            <Button variant="outline" onClick={() => setNewJobTrack('regular')} className="w-full sm:w-auto">
+              <Plus className="h-4 w-4 mr-2" />
+              New Regular Job
+            </Button>
+            <Button variant="outline" onClick={() => setNewJobTrack('special')} className="w-full sm:w-auto">
+              <Plus className="h-4 w-4 mr-2" />
+              New Special Job
+            </Button>
+          </>
         )}
         <Button onClick={() => setShowNewLeadForm(true)} className="w-full sm:w-auto">
           <Plus className="h-4 w-4 mr-2" />
@@ -835,8 +841,9 @@ export function LeadsPage() {
       )}
 
       <NewRegularJobDialog
-        open={showNewJob}
-        onClose={() => setShowNewJob(false)}
+        open={newJobTrack !== null}
+        track={newJobTrack ?? 'regular'}
+        onClose={() => setNewJobTrack(null)}
         onCreated={() => refetch()}
       />
 

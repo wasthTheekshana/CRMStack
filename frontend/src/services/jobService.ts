@@ -3,7 +3,11 @@ import { apiFetch } from '@/config/api'
 export type JobAction =
   | 'reject' | 'schedule_site_visit' | 'submit_bdc' | 'start_costing' | 'complete_costing'
   | 'approve' | 'request_revision' | 'send_quotation' | 'award' | 'lose' | 'add_price'
-  | 'enter_site_code' | 'sign_agreement' | 'record_invoice'
+  | 'enter_site_code' | 'sign_agreement' | 'record_invoice' | 'complete_job'
+
+const REF_PREFIX: Record<string, string> = { regular: 'R', special: 'S', petty: 'P' }
+/** Human-readable job reference; each track has its own serial series. */
+export const jobRef = (track: string, serialNo: number) => `${REF_PREFIX[track] ?? 'J'}-${serialNo}`
 
 /** Labels for the action buttons. add_price has its own panel, so it is not a button here. */
 export const JOB_ACTION_LABELS: Record<JobAction, string> = {
@@ -21,6 +25,7 @@ export const JOB_ACTION_LABELS: Record<JobAction, string> = {
   enter_site_code:     'Enter site code',
   sign_agreement:      'Record agreement signed',
   record_invoice:      'Record first-month invoice',
+  complete_job:        'Mark job completed',
 }
 
 export const DIVISIONS = ['Janitorial', 'Pest Control', 'Tea Service', 'Special Jobs'] as const
@@ -36,9 +41,26 @@ export interface NewRegularJobInput {
   solution:        string
 }
 
-export interface JobDetail {
+export const COMPANIES = ['AES', 'ABL'] as const
+export const CUSTOMER_TYPES = ['New', 'Regular'] as const
+
+/** Optional Special-only fields (scope document 5.4). */
+export interface SpecialJobExtras {
+  company?:             string
+  customerType?:        string
+  inspectedBy?:         string
+  quotationPreparedBy?: string
+  promotedBy?:          string
+}
+
+export interface JobDetail extends SpecialJobExtras {
   leadId:          string
+  track:           string
   serialNo:        number
+  executionDate:   string | null
+  targetMonth:     string | null
+  dueDate:         string | null
+  completedAt:     string | null
   stage:           string
   status:          string
   division:        string
@@ -77,6 +99,12 @@ export const createRegularJob = (input: NewRegularJobInput) =>
     body:   JSON.stringify(input),
   })
 
+export const createSpecialJob = (input: NewRegularJobInput & SpecialJobExtras) =>
+  apiFetch<{ leadId: string; serialNo: number; ref: string }>('/api/jobs/special', {
+    method: 'POST',
+    body:   JSON.stringify(input),
+  })
+
 export const fetchJob = (leadId: string) =>
   apiFetch<JobDetail>(`/api/jobs/${leadId}`)
 
@@ -91,6 +119,9 @@ export interface ActionPayload {
   siteCode?:          string
   agreementSignedAt?: string
   invoiced?:          boolean
+  executionDate?:     string
+  targetMonth?:       string
+  dueDate?:           string
 }
 
 export const runJobAction = (leadId: string, payload: ActionPayload) =>

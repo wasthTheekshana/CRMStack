@@ -11,14 +11,16 @@ import {
 } from '@/components/ui/select'
 import { useTenantStore } from '@/store/tenantStore'
 import {
-  createRegularJob, listOperationManagers, DIVISIONS,
-  type NewRegularJobInput, type OperationManager,
+  createRegularJob, createSpecialJob, listOperationManagers, DIVISIONS, COMPANIES, CUSTOMER_TYPES,
+  type NewRegularJobInput, type OperationManager, type SpecialJobExtras,
 } from '@/services/jobService'
 
 interface Props {
   open:      boolean
   onClose:   () => void
   onCreated: (leadId: string, serialNo: number) => void
+  /** Which track's intake form to show. Defaults to Regular. */
+  track?:    'regular' | 'special'
 }
 
 const EMPTY: NewRegularJobInput = {
@@ -32,9 +34,11 @@ const FIELD_LABELS: Record<keyof NewRegularJobInput, string> = {
   inquirySourceId: 'Inquiry source', solution: 'Service / scope',
 }
 
-export function NewRegularJobDialog({ open, onClose, onCreated }: Props) {
+export function NewRegularJobDialog({ open, onClose, onCreated, track = 'regular' }: Props) {
+  const special = track === 'special'
   const { config, loadConfig } = useTenantStore()
   const [form, setForm]       = useState<NewRegularJobInput>(EMPTY)
+  const [extras, setExtras]   = useState<SpecialJobExtras>({ company: 'AES' })
   const [oms, setOms]         = useState<OperationManager[]>([])
   const [error, setError]     = useState<string | null>(null)
   const [saving, setSaving]   = useState(false)
@@ -43,6 +47,7 @@ export function NewRegularJobDialog({ open, onClose, onCreated }: Props) {
   useEffect(() => {
     if (!open) return
     setForm(EMPTY)
+    setExtras({ company: 'AES' })
     setError(null)
     listOperationManagers().then(setOms).catch(() => setOms([]))
   }, [open])
@@ -56,8 +61,10 @@ export function NewRegularJobDialog({ open, onClose, onCreated }: Props) {
     setSaving(true)
     setError(null)
     try {
-      const { leadId, serialNo } = await createRegularJob(form)
-      toast.success(`Inquiry #${serialNo} logged`)
+      const { leadId, serialNo } = special
+        ? await createSpecialJob({ ...form, ...extras })
+        : await createRegularJob(form)
+      toast.success(`${special ? 'Special' : 'Regular'} inquiry ${special ? 'S' : 'R'}-${serialNo} logged`)
       onCreated(leadId, serialNo)
       onClose()
     } catch (err) {
@@ -81,7 +88,7 @@ export function NewRegularJobDialog({ open, onClose, onCreated }: Props) {
     <Dialog open={open} onOpenChange={(o) => { if (!o && !saving) onClose() }}>
       <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>New Regular Job</DialogTitle>
+          <DialogTitle>{special ? 'New Special Job' : 'New Regular Job'}</DialogTitle>
           <DialogDescription>Log an inquiry. A serial number is assigned on save.</DialogDescription>
         </DialogHeader>
 
@@ -125,6 +132,35 @@ export function NewRegularJobDialog({ open, onClose, onCreated }: Props) {
           </div>
 
           {text('solution')}
+
+          {special && (
+            <div className="space-y-3 rounded-md border p-3">
+              <p className="text-xs text-muted-foreground">Optional details from the Special Jobs sheet</p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label>Company</Label>
+                  <Select value={extras.company ?? 'AES'} onValueChange={(v) => setExtras((x) => ({ ...x, company: v }))}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>{COMPANIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Customer</Label>
+                  <Select value={extras.customerType ?? ''} onValueChange={(v) => setExtras((x) => ({ ...x, customerType: v }))}>
+                    <SelectTrigger><SelectValue placeholder="New or regular" /></SelectTrigger>
+                    <SelectContent>{CUSTOMER_TYPES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
+                  </Select>
+                </div>
+              </div>
+              {([['promotedBy', 'Job promoted by'], ['inspectedBy', 'Job inspected by'], ['quotationPreparedBy', 'Quotation prepared by']] as const).map(([k, label]) => (
+                <div key={k} className="space-y-1.5">
+                  <Label htmlFor={`job-${k}`}>{label}</Label>
+                  <Input id={`job-${k}`} value={extras[k] ?? ''} maxLength={500}
+                    onChange={(e) => setExtras((x) => ({ ...x, [k]: e.target.value }))} />
+                </div>
+              ))}
+            </div>
+          )}
           {error && <p className="text-sm text-red-600">{error}</p>}
         </div>
 
