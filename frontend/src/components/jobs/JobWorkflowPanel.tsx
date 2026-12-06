@@ -138,6 +138,11 @@ export function JobWorkflowPanel({ leadId, onChanged }: Props) {
         {job.customerType && (<><dt className="text-muted-foreground">Customer</dt><dd>{job.customerType}</dd></>)}
         {job.promotedBy && (<><dt className="text-muted-foreground">Promoted by</dt><dd>{job.promotedBy}</dd></>)}
         {job.inspectedBy && (<><dt className="text-muted-foreground">Inspected by</dt><dd>{job.inspectedBy}</dd></>)}
+        {job.jobType && (<><dt className="text-muted-foreground">Type of job</dt><dd>{job.jobType}</dd></>)}
+        {job.advanceChequeAmount != null && job.priceVisible && (<><dt className="text-muted-foreground">Advance cheque</dt><dd>LKR {Number(job.advanceChequeAmount).toLocaleString('en-LK')}</dd></>)}
+        {(job.formFields ?? []).filter((f) => f.value !== null && f.value !== '').map((f) => (
+          <span key={f.id} className="contents"><dt className="text-muted-foreground">{f.label}</dt><dd>{String(f.value)}</dd></span>
+        ))}
         {job.quotationPreparedBy && (<><dt className="text-muted-foreground">Quotation prepared by</dt><dd>{job.quotationPreparedBy}</dd></>)}
         {job.rejectReason && (<><dt className="text-muted-foreground">Rejected because</dt><dd>{job.rejectReason}</dd></>)}
         {job.lossReason && (<><dt className="text-muted-foreground">Lost because</dt><dd>{job.lossReason}</dd></>)}

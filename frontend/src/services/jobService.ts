@@ -45,7 +45,24 @@ export const COMPANIES = ['AES', 'ABL'] as const
 export const CUSTOMER_TYPES = ['New', 'Regular'] as const
 
 /** Optional Special-only fields (scope document 5.4). */
+export const JOB_TYPES = ['New Site', 'Ongoing Site'] as const
+
+/** An extra field the admin added to a job form. */
+export interface FormFieldDef {
+  id: string
+  label: string
+  type: 'text' | 'number' | 'date' | 'select'
+  required: boolean
+  options?: string[]
+}
+export interface TrackFormConfig { hidden: string[]; extra: FormFieldDef[] }
+export type JobFormsConfig = Record<'regular' | 'special' | 'petty', TrackFormConfig>
+
 export interface SpecialJobExtras {
+  jobType?:             string
+  advanceChequeAmount?: number | string
+  /** Values for the admin-added fields, keyed by field id. */
+  extra?:               Record<string, string | number>
   company?:             string
   customerType?:        string
   inspectedBy?:         string
@@ -76,6 +93,7 @@ export interface JobDetail extends SpecialJobExtras {
   firstMonthInvoiced: boolean | null
   allowedActions:  JobAction[]
   priceVisible:    boolean
+  formFields?:     { id: string; label: string; type: string; value: string | number | null }[]
 }
 
 export interface PriceVersion {
@@ -93,7 +111,7 @@ export interface OperationManager {
   displayName: string
 }
 
-export const createRegularJob = (input: NewRegularJobInput) =>
+export const createRegularJob = (input: NewRegularJobInput & SpecialJobExtras) =>
   apiFetch<{ leadId: string; serialNo: number }>('/api/jobs/regular', {
     method: 'POST',
     body:   JSON.stringify(input),
@@ -176,15 +194,51 @@ export const REPORTS: { name: ReportName; label: string; roles: string[] }[] = [
   { name: 'pending_special',    label: 'Pending Special jobs',    roles: ['admin', 'sales', 'om', 'approver', 'gm'] },
 ]
 
-/** Download a CSV report. Uses the session cookie, so it cannot be a plain link when the API is on another origin. */
-export async function downloadReport(name: ReportName): Promise<void> {
+/** Fetch a file with the session cookie and save it; a plain link cannot do this when the API is on another origin. */
+async function saveFile(path: string, filename: string): Promise<void> {
   const { API_BASE_URL } = await import('@/config/api')
-  const res = await fetch(`${API_BASE_URL}/api/jobs/reports/${name}.csv`, { credentials: 'include' })
+  const res = await fetch(`${API_BASE_URL}${path}`, { credentials: 'include' })
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `Export failed (${res.status})`)
   const url = URL.createObjectURL(await res.blob())
   const a = document.createElement('a')
   a.href = url
-  a.download = `${name}-${new Date().toISOString().slice(0, 10)}.csv`
+  a.download = filename
   a.click()
   URL.revokeObjectURL(url)
 }
+
+/** Download a report as CSV or Excel. */
+export const downloadReport = (name: ReportName, format: 'csv' | 'xlsx' = 'csv') =>
+  saveFile(`/api/jobs/reports/${name}.${format}`, `${name}-${new Date().toISOString().slice(0, 10)}.${format}`)
+
+// ─── Imported history (read-only) ──────────────────────────────────────────────
+
+export interface HistoryRow {
+  id: string; track: 'regular' | 'special'; year: number; sheet: string; date: string | null
+  refNo: string | null; inqNo: string | null; jobNo: string | null; client: string
+  finalRate: number | null; rate1: number | null; rate2: number | null
+  source: string | null; promotedBy: string | null; jobType: string | null; company: string | null
+  quotationStatus: string | null; opm: string | null; confirmation: string | null
+  siteCode: string | null; comments: string | null
+}
+
+export const HISTORY_ROLES = ['admin', 'controller', 'approver', 'gm']
+
+export interface HistoryFilter { track?: string; year?: string; q?: string }
+const historyQuery = (f: HistoryFilter) => {
+  const p = new URLSearchParams()
+  if (f.track && f.track !== 'all') p.set('track', f.track)
+  if (f.year && f.year !== 'all') p.set('year', f.year)
+  if (f.q?.trim()) p.set('q', f.q.trim())
+  const s = p.toString()
+  return s ? `?${s}` : ''
+}
+
+export const fetchHistory = (f: HistoryFilter) =>
+  apiFetch<{ rows: HistoryRow[] }>(`/api/jobs/history${historyQuery(f)}`).then((r) => r.rows)
+
+export const downloadHistory = (f: HistoryFilter) =>
+  saveFile(`/api/jobs/history/export${historyQuery(f)}`, `job-history-${new Date().toISOString().slice(0, 10)}.xlsx`)
+
+export const importHistory = (body: { track: 'regular' | 'special'; year: number; sheets: { name: string; rows: unknown[][] }[] }) =>
+  apiFetch<{ imported: number }>('/api/jobs/history/import', { method: 'POST', body: JSON.stringify(body) })

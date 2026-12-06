@@ -21,7 +21,7 @@ export function JobOverviewPage() {
   const [data, setData]         = useState<JobOverview | null>(null)
   const [loading, setLoading]   = useState(true)
   const [error, setError]       = useState<string | null>(null)
-  const [busy, setBusy]         = useState<ReportName | null>(null)
+  const [busy, setBusy]         = useState<string | null>(null)
 
   useEffect(() => {
     let live = true
@@ -33,9 +33,9 @@ export function JobOverviewPage() {
     return () => { live = false }
   }, [track, division])
 
-  const exportReport = async (name: ReportName) => {
-    setBusy(name)
-    try { await downloadReport(name) } catch (e) { toast.error(e instanceof Error ? e.message : 'Export failed') } finally { setBusy(null) }
+  const exportReport = async (name: ReportName, format: 'csv' | 'xlsx' = 'csv') => {
+    setBusy(`${name}.${format}`)
+    try { await downloadReport(name, format) } catch (e) { toast.error(e instanceof Error ? e.message : 'Export failed') } finally { setBusy(null) }
   }
 
   const reports = REPORTS.filter((r) => role && r.roles.includes(role))
@@ -128,10 +128,15 @@ export function JobOverviewPage() {
               <CardHeader><CardTitle>Exports</CardTitle></CardHeader>
               <CardContent className="flex flex-wrap gap-2">
                 {reports.map((r) => (
-                  <Button key={r.name} variant="outline" size="sm" disabled={busy !== null} onClick={() => void exportReport(r.name)}>
-                    {busy === r.name ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
-                    {r.label}
-                  </Button>
+                  <div key={r.name} className="inline-flex">
+                    <Button variant="outline" size="sm" className="rounded-r-none" disabled={busy !== null} onClick={() => void exportReport(r.name, 'xlsx')}>
+                      {busy === `${r.name}.xlsx` ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
+                      {r.label} (Excel)
+                    </Button>
+                    <Button variant="outline" size="sm" className="rounded-l-none border-l-0" disabled={busy !== null} onClick={() => void exportReport(r.name, 'csv')}>
+                      {busy === `${r.name}.csv` ? <Loader2 className="h-4 w-4 animate-spin" /> : 'CSV'}
+                    </Button>
+                  </div>
                 ))}
               </CardContent>
             </Card>

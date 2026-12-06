@@ -11,7 +11,7 @@ import {
 } from '@/components/ui/select'
 import { useTenantStore } from '@/store/tenantStore'
 import {
-  createRegularJob, createSpecialJob, listOperationManagers, DIVISIONS, COMPANIES, CUSTOMER_TYPES,
+  createRegularJob, createSpecialJob, listOperationManagers, DIVISIONS, COMPANIES, CUSTOMER_TYPES, JOB_TYPES,
   type NewRegularJobInput, type OperationManager, type SpecialJobExtras,
 } from '@/services/jobService'
 
@@ -40,6 +40,8 @@ export function NewRegularJobDialog({ open, onClose, onCreated, track = 'regular
   const { config, loadConfig } = useTenantStore()
   const [form, setForm]       = useState<NewRegularJobInput>(EMPTY)
   const [extras, setExtras]   = useState<SpecialJobExtras>({ company: 'AES' })
+  const [customVals, setCustomVals] = useState<Record<string, string>>({})
+  const [jobType, setJobType] = useState<string>('New Site')
   const [oms, setOms]         = useState<OperationManager[]>([])
   const [error, setError]     = useState<string | null>(null)
   const [saving, setSaving]   = useState(false)
@@ -49,22 +51,36 @@ export function NewRegularJobDialog({ open, onClose, onCreated, track = 'regular
     if (!open) return
     setForm(EMPTY)
     setExtras({ company: 'AES' })
+    setCustomVals({})
+    setJobType('New Site')
     setError(null)
     listOperationManagers().then(setOms).catch(() => setOms([]))
   }, [open])
 
   const sources = config?.lookupLists?.inquirySources ?? []
+  // The admin can hide optional built-in fields and add their own for each job type (Workspace Settings, Jobs tab).
+  const formCfg = config?.jobForms?.[track]
+  const hidden = formCfg?.hidden ?? []
+  const shown = (k: string) => !hidden.includes(k)
+  const customDefs = formCfg?.extra ?? []
   const set = (key: keyof NewRegularJobInput, value: string) => setForm((f) => ({ ...f, [key]: value }))
 
   const submit = async () => {
     const missing = (Object.keys(FIELD_LABELS) as (keyof NewRegularJobInput)[]).find((k) => !form[k].trim())
     if (missing) { setError(`${FIELD_LABELS[missing]} is required`); return }
+    const lacking = customDefs.find((d) => d.required && !(customVals[d.id] ?? '').trim())
+    if (lacking) { setError(`${lacking.label} is required`); return }
     setSaving(true)
     setError(null)
     try {
+      const extra: Record<string, string | number> = {}
+      for (const d of customDefs) {
+        const v = (customVals[d.id] ?? '').trim()
+        if (v) extra[d.id] = d.type === 'number' ? Number(v) : v
+      }
       const { leadId, serialNo } = special
-        ? await createSpecialJob({ ...form, ...extras }, track === 'petty' ? 'petty' : 'special')
-        : await createRegularJob(form)
+        ? await createSpecialJob({ ...form, ...extras, extra }, track === 'petty' ? 'petty' : 'special')
+        : await createRegularJob({ ...form, ...(shown('jobType') ? { jobType } : {}), extra })
       toast.success(`${trackLabel} inquiry ${track === 'petty' ? 'P' : special ? 'S' : 'R'}-${serialNo} logged`)
       onCreated(leadId, serialNo)
       onClose()
@@ -134,30 +150,70 @@ export function NewRegularJobDialog({ open, onClose, onCreated, track = 'regular
 
           {text('solution')}
 
+          {!special && shown('jobType') && (
+            <div className="space-y-1.5">
+              <Label>Type of job</Label>
+              <Select value={jobType} onValueChange={setJobType}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>{JOB_TYPES.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
+              </Select>
+              {jobType === 'Ongoing Site' && (
+                <p className="text-xs text-muted-foreground">An ongoing site skips the site visit and BDC and goes straight to costing.</p>
+              )}
+            </div>
+          )}
+
           {special && (
             <div className="space-y-3 rounded-md border p-3">
               <p className="text-xs text-muted-foreground">Optional details from the job sheet</p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1.5">
+                {shown('company') && <div className="space-y-1.5">
                   <Label>Company</Label>
                   <Select value={extras.company ?? 'AES'} onValueChange={(v) => setExtras((x) => ({ ...x, company: v }))}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>{COMPANIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
                   </Select>
-                </div>
-                <div className="space-y-1.5">
+                </div>}
+                {shown('customerType') && <div className="space-y-1.5">
                   <Label>Customer</Label>
                   <Select value={extras.customerType ?? ''} onValueChange={(v) => setExtras((x) => ({ ...x, customerType: v }))}>
                     <SelectTrigger><SelectValue placeholder="New or regular" /></SelectTrigger>
                     <SelectContent>{CUSTOMER_TYPES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
                   </Select>
-                </div>
+                </div>}
               </div>
-              {([['promotedBy', 'Job promoted by'], ['inspectedBy', 'Job inspected by'], ['quotationPreparedBy', 'Quotation prepared by']] as const).map(([k, label]) => (
+              {([['promotedBy', 'Job promoted by'], ['inspectedBy', 'Job inspected by'], ['quotationPreparedBy', 'Quotation prepared by']] as const).filter(([k]) => shown(k)).map(([k, label]) => (
                 <div key={k} className="space-y-1.5">
                   <Label htmlFor={`job-${k}`}>{label}</Label>
                   <Input id={`job-${k}`} value={extras[k] ?? ''} maxLength={500}
                     onChange={(e) => setExtras((x) => ({ ...x, [k]: e.target.value }))} />
+                </div>
+              ))}
+              {shown('advanceChequeAmount') && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="job-advance">Advance cheque amount (LKR)</Label>
+                  <Input id="job-advance" type="number" min="0" step="0.01" value={extras.advanceChequeAmount ?? ''}
+                    onChange={(e) => setExtras((x) => ({ ...x, advanceChequeAmount: e.target.value }))} />
+                  <p className="text-xs text-muted-foreground">Only people who can see the price will see this.</p>
+                </div>
+              )}
+            </div>
+          )}
+
+          {customDefs.length > 0 && (
+            <div className="space-y-3 rounded-md border p-3">
+              {customDefs.map((d) => (
+                <div key={d.id} className="space-y-1.5">
+                  <Label htmlFor={`job-x-${d.id}`}>{d.label}{d.required ? ' *' : ''}</Label>
+                  {d.type === 'select' ? (
+                    <Select value={customVals[d.id] ?? ''} onValueChange={(v) => setCustomVals((c) => ({ ...c, [d.id]: v }))}>
+                      <SelectTrigger id={`job-x-${d.id}`}><SelectValue placeholder="Select" /></SelectTrigger>
+                      <SelectContent>{(d.options ?? []).map((o) => <SelectItem key={o} value={o}>{o}</SelectItem>)}</SelectContent>
+                    </Select>
+                  ) : (
+                    <Input id={`job-x-${d.id}`} type={d.type === 'number' ? 'number' : d.type === 'date' ? 'date' : 'text'} maxLength={500}
+                      value={customVals[d.id] ?? ''} onChange={(e) => setCustomVals((c) => ({ ...c, [d.id]: e.target.value }))} />
+                  )}
                 </div>
               ))}
             </div>

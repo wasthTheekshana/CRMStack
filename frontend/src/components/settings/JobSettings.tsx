@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { apiFetch } from '@/config/api'
 import { useTenantStore } from '@/store/tenantStore'
+import { JobFormsSettings } from '@/components/settings/JobFormsSettings'
 
 const DEFAULTS = { stalledDays: 14, agreementDays: [45, 30], executionDays: [30, 14, 7] }
 const toText = (a: number[]) => a.join(', ')
@@ -103,6 +104,8 @@ export function JobSettings() {
         )}
         <Button variant="outline" disabled={seeding} onClick={() => void seed(false)}>{seeding ? 'Setting up…' : 'Set up job stages'}</Button>
       </section>
+
+      <div className="border-t pt-6"><JobFormsSettings /></div>
     </div>
   )
 }

@@ -81,6 +81,8 @@ export interface TenantConfig {
   branding:             BrandingConfig
   lookupLists:          LookupLists
   alertConfig?:         { stalledDays: number; agreementDays: number[]; executionDays: number[] }
+  jobForms?:            import('@/services/jobService').JobFormsConfig
+  jobSettings?:         { rateEditorId: string | null }
 }
 
 export async function fetchTenantConfig(): Promise<TenantConfig> {

@@ -112,6 +112,12 @@ export function Sidebar({ collapsed, onToggle, isMobile, onCloseMobile }: Sideba
       icon: <ClipboardList className="h-5 w-5 flex-shrink-0" />,
       label: 'Job Overview',
     },
+    // Past rates: only the roles that may see prices.
+    ...(['admin', 'controller', 'approver', 'gm'].includes(userProfile?.role ?? '') ? [{
+      to: '/job-history',
+      icon: <ClipboardList className="h-5 w-5 flex-shrink-0" />,
+      label: 'Job History',
+    }] : []),
     {
       to: '/reports',
       icon: <FileText className="h-5 w-5 flex-shrink-0" />,
