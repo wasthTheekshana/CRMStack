@@ -13,7 +13,8 @@ import { validateLookupLists, DEFAULT_LOOKUP_LISTS } from '../lib/lookupLists';
 import { validateAlertConfig, DEFAULT_ALERT_CONFIG } from '../lib/jobReports';
 import { allStageConfig } from '../lib/regularWorkflow';
 
-const JOB_STAGE_NAMES = new Set(allStageConfig().map((s) => s.name));
+import { checkStageEdit } from '../lib/stageGuard';
+const JOB_STAGE_NAMES =new Set(allStageConfig().map((s) => s.name));
 
 // Config sections whose changes are written to the audit log.
 const AUDITED_CONFIG_KEYS = [
@@ -140,14 +141,17 @@ export async function updateConfig(req: Request, res: Response) {
     // Cascade stage renames to all leads before saving the new config
     if (salesStages != null) {
       const existing = await findConfigByTenantId(tenantId);
-      const existingMap = new Map((existing?.salesStages ?? DEFAULT_STAGES).map(s => [s.id, s.name]));
+      const existingStages = existing?.salesStages ?? DEFAULT_STAGES;
+      const existingMap = new Map(existingStages.map(s => [s.id, s.name]));
+      // Validate the whole list first so a rejected save has not already renamed some leads.
+      const blocked = checkStageEdit(existingStages, salesStages as { id: string; name: string }[], JOB_STAGE_NAMES);
+      if (blocked) {
+        res.status(400).json({ error: blocked });
+        return;
+      }
       for (const stage of salesStages as { id: string; name: string }[]) {
         const oldName = existingMap.get(stage.id);
         if (oldName != null && oldName !== stage.name) {
-          if (JOB_STAGE_NAMES.has(oldName)) {
-            res.status(400).json({ error: `"${oldName}" is a job workflow stage and cannot be renamed` });
-            return;
-          }
           await renameLeadStage(tenantId, oldName, stage.name);
         }
       }

@@ -64,6 +64,30 @@ const tightest = (days: number[], left: number) => String(Math.min(...days.filte
 
 const QUOTE_OUT_STAGES = ['Client Follow-Up', 'Special Confirmation']
 
+/** Last calendar day (YYYY-MM-DD) of a YYYY-MM month. */
+function lastDayOfMonth(ym: string): string {
+  const [y, m] = ym.split('-').map(Number)
+  return `${ym}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`
+}
+
+/**
+ * When a scheduled job is due. An execution date is exact. A target month is due from its
+ * first day and only overdue once the whole month has passed.
+ */
+function executionTiming(r: JobReportRow, today: string):
+  { overdue: boolean; left: number; late: number; target: 'date' | 'month' } | null {
+  if (r.executionDate) {
+    const left = daysBetween(today, r.executionDate)
+    return { overdue: left < 0, left, late: -left, target: 'date' }
+  }
+  if (r.targetMonth) {
+    const lateBy = daysBetween(lastDayOfMonth(r.targetMonth), today)
+    if (lateBy > 0) return { overdue: true, left: 0, late: lateBy, target: 'month' }
+    return { overdue: false, left: Math.max(0, daysBetween(today, `${r.targetMonth}-01`)), late: 0, target: 'month' }
+  }
+  return null
+}
+
 export function computeAlerts(
   rows: JobReportRow[], today: string, role: Role, cfg: AlertConfig = DEFAULT_ALERT_CONFIG,
 ): JobAlert[] {
@@ -89,10 +113,10 @@ export function computeAlerts(
     }
 
     if (r.stage === 'Scheduled Backlog') {
-      const date = r.executionDate ?? (r.targetMonth ? `${r.targetMonth}-01` : null)
-      if (date) {
-        const left = daysBetween(today, date)
-        if (left < 0) push('execution_overdue', 'red', 'overdue', `Execution date passed ${-left} days ago and the job is still pending`)
+      const t = executionTiming(r, today)
+      if (t) {
+        const left = t.left
+        if (t.overdue) push('execution_overdue', 'red', 'overdue', `Execution ${t.target === 'month' ? 'month' : 'date'} passed ${t.late} days ago and the job is still pending`)
         else if (left <= Math.max(...cfg.executionDays)) {
           push('execution_due', left <= Math.min(...cfg.executionDays) ? 'red' : 'amber', tightest(cfg.executionDays, left), `Scheduled execution in ${left} days`)
         }
@@ -147,7 +171,6 @@ export const REPORT_COLUMNS: Record<ReportName, CsvColumn[]> = {
   funnel: [{ key: 'stage', label: 'Stage' }, { key: 'count', label: 'Jobs' }],
 }
 
-const executionDateOf = (r: JobReportRow) => r.executionDate ?? (r.targetMonth ? `${r.targetMonth}-01` : null)
 
 export function reportRows(report: ReportName, rows: JobReportRow[], today: string): Record<string, string | number | null>[] {
   const shaped = (r: JobReportRow) => ({
@@ -162,8 +185,7 @@ export function reportRows(report: ReportName, rows: JobReportRow[], today: stri
       return rows.filter((r) => r.stage === 'Awarded' && ['Awarded', 'Agreement Signed'].includes(r.status)).map(shaped)
     case 'pending_special':
       return rows.filter((r) => r.stage === 'Scheduled Backlog').map((r) => {
-        const d = executionDateOf(r)
-        return { ...shaped(r), overdue: d && d < today ? 'Yes' : 'No' }
+        return { ...shaped(r), overdue: executionTiming(r, today)?.overdue ? 'Yes' : 'No' }
       })
     case 'funnel':
       return summarize(rows, () => false).stages.map((s) => ({ stage: s.stage, count: s.count }))

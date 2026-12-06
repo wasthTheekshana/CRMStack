@@ -51,9 +51,20 @@ describe('Special execution reminders', () => {
     expect(computeAlerts([sched({ executionDate: '2026-12-12' })], TODAY, 'sales')[0]).toMatchObject({ severity: 'red' })
     expect(kinds([sched({ executionDate: '2027-03-01' })])).toEqual([])
   })
-  it('uses the first of the target month when there is no execution date', () => {
-    expect(kinds([sched({ targetMonth: '2026-12' })])).toEqual(['execution_overdue'])
+  it('treats a target month as due from its first day and overdue only after its last day', () => {
+    expect(kinds([sched({ targetMonth: '2026-11' })])).toEqual(['execution_overdue'])
+    expect(kinds([sched({ targetMonth: '2026-12' })])).toEqual(['execution_due'])
     expect(kinds([sched({ targetMonth: '2027-01' })])).toEqual(['execution_due'])
+  })
+  it('does not call a job overdue on the 2nd of its own target month', () => {
+    const a = computeAlerts([sched({ targetMonth: '2027-01' })], '2027-01-02', 'sales')
+    expect(a.map((x) => x.kind)).toEqual(['execution_due'])
+    expect(computeAlerts([sched({ targetMonth: '2027-01' })], '2027-01-31', 'sales').map((x) => x.kind)).toEqual(['execution_due'])
+    expect(computeAlerts([sched({ targetMonth: '2027-01' })], '2027-02-01', 'sales').map((x) => x.kind)).toEqual(['execution_overdue'])
+  })
+  it('reports a target-month job as not overdue in the pending_special export during its month', () => {
+    const r = reportRows('pending_special', [sched({ targetMonth: '2027-01' })], '2027-01-02')
+    expect(r[0].overdue).toBe('No')
   })
   it('flags a past execution date that is still pending as overdue (red)', () => {
     expect(computeAlerts([sched({ executionDate: '2026-12-01' })], TODAY, 'sales')[0]).toMatchObject({ kind: 'execution_overdue', severity: 'red' })
