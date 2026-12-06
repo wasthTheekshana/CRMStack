@@ -1,0 +1,61 @@
+import { Request, Response } from 'express';
+import { canViewPrice } from '../lib/pricing';
+import {
+  REPORT_COLUMNS, REPORT_NAMES, ReportName, computeAlerts, filterRows, reportAllowed, reportRows, summarize, toCsv,
+  JobReportRow,
+} from '../lib/jobReports';
+import { findJobReportRows } from '../models/jobReportModel';
+
+const today = () => new Date().toISOString().slice(0, 10);
+const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
+const isDate = (v: string | undefined) => v === undefined || /^\d{4}-\d{2}-\d{2}$/.test(v);
+
+/** GET /api/jobs/overview — funnel counts, conversion and alerts, limited to what the role may see */
+export async function getOverview(req: Request, res: Response) {
+  try {
+    const { role, userId, tenantId } = req.user!;
+    const filter = { track: str(req.query.track), division: str(req.query.division), omId: str(req.query.omId),
+      from: str(req.query.from), to: str(req.query.to) };
+    if (!isDate(filter.from) || !isDate(filter.to)) {
+      res.status(400).json({ error: 'from and to must be dates written YYYY-MM-DD' });
+      return;
+    }
+    const all = await findJobReportRows(tenantId, userId, role);
+    // Blank the amount wherever the viewer may not see prices, so no later step can leak it.
+    const safe: JobReportRow[] = all.map((r) =>
+      canViewPrice(role, r.stage, r.track) ? r : { ...r, latestAmount: null });
+    const rows = filterRows(safe, filter);
+    res.json({
+      ...summarize(rows, (r) => canViewPrice(role, r.stage, r.track)),
+      // Alerts always look at every job the role can see, whatever the dashboard filter.
+      alerts: computeAlerts(safe, today(), role),
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Server error' });
+  }
+}
+
+/** GET /api/jobs/reports/:name — one-click CSV export */
+export async function exportReport(req: Request, res: Response) {
+  try {
+    const { role, userId, tenantId } = req.user!;
+    const name = String(req.params.name).replace(/\.csv$/, '') as ReportName;
+    if (!REPORT_NAMES.includes(name)) {
+      res.status(404).json({ error: 'Unknown report' });
+      return;
+    }
+    if (!reportAllowed(name, role)) {
+      res.status(403).json({ error: 'Your role cannot export this report' });
+      return;
+    }
+    const rows = await findJobReportRows(tenantId, userId, role);
+    const csv = toCsv(REPORT_COLUMNS[name], reportRows(name, rows, today()));
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${name}-${today()}.csv"`);
+    res.send('\uFEFF' + csv);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Server error' });
+  }
+}

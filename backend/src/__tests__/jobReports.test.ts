@@ -1,0 +1,171 @@
+import {
+  computeAlerts, alertKindsFor, toCsv, filterRows, reportRows, reportAllowed, summarize, DEFAULT_ALERT_CONFIG,
+  JobReportRow,
+} from '../lib/jobReports'
+
+const row = (o: Partial<JobReportRow> = {}): JobReportRow => ({
+  leadId: 'l1', track: 'regular', serialNo: 1, companyName: 'Acme', division: 'Janitorial', omId: 'om1',
+  stage: 'Client Follow-Up', status: 'Awaiting Confirmation',
+  quotationSentAt: null, agreementSignedAt: null, agreementExpiresAt: null, siteCode: null,
+  executionDate: null, targetMonth: null, dueDate: null, createdAt: '2026-01-01', latestAmount: null, ...o,
+})
+const TODAY = '2026-12-06'
+const kinds = (rows: JobReportRow[], role: Parameters<typeof alertKindsFor>[0] = 'admin') =>
+  computeAlerts(rows, TODAY, role).map((a) => a.kind)
+
+describe('quotation stalled (14 days)', () => {
+  it('flags red after more than 14 days', () => {
+    const a = computeAlerts([row({ quotationSentAt: '2026-11-20' })], TODAY, 'sales')
+    expect(a).toHaveLength(1)
+    expect(a[0]).toMatchObject({ kind: 'quote_stalled', severity: 'red', ref: 'R-1' })
+  })
+  it('does not flag at exactly 14 days or less', () => {
+    expect(kinds([row({ quotationSentAt: '2026-11-22' })])).toEqual([])
+    expect(kinds([row({ quotationSentAt: '2026-12-05' })])).toEqual([])
+  })
+  it('applies to the Special confirmation stage too, and not to other stages', () => {
+    expect(kinds([row({ track: 'special', stage: 'Special Confirmation', quotationSentAt: '2026-11-01' })])).toEqual(['quote_stalled'])
+    expect(kinds([row({ stage: 'Awarded', quotationSentAt: '2026-01-01' })])).toEqual([])
+  })
+  it('ignores a job with no sent date', () => {
+    expect(kinds([row()])).toEqual([])
+  })
+})
+
+describe('agreement expiry (45 and 30 days)', () => {
+  const awarded = (d: string) => row({ stage: 'Awarded', status: 'Site Code & Agreement Done', agreementExpiresAt: d })
+  it('amber within 45 days, red within 30, red once expired', () => {
+    expect(computeAlerts([awarded('2027-01-20')], TODAY, 'admin')[0]).toMatchObject({ kind: 'agreement_expiry', severity: 'amber' })
+    expect(computeAlerts([awarded('2027-01-05')], TODAY, 'admin')[0]).toMatchObject({ severity: 'red' })
+    expect(computeAlerts([awarded('2026-12-01')], TODAY, 'admin')[0]).toMatchObject({ severity: 'red', message: expect.stringMatching(/expired/i) })
+  })
+  it('stays quiet beyond 45 days', () => {
+    expect(kinds([awarded('2027-02-01')])).toEqual([])
+  })
+})
+
+describe('Special execution reminders', () => {
+  const sched = (o: Partial<JobReportRow>) => row({ track: 'special', stage: 'Scheduled Backlog', status: 'Scheduled', ...o })
+  it('reminds inside the 30 day window, red inside 7', () => {
+    expect(computeAlerts([sched({ executionDate: '2027-01-04' })], TODAY, 'sales')[0]).toMatchObject({ kind: 'execution_due', severity: 'amber' })
+    expect(computeAlerts([sched({ executionDate: '2026-12-12' })], TODAY, 'sales')[0]).toMatchObject({ severity: 'red' })
+    expect(kinds([sched({ executionDate: '2027-03-01' })])).toEqual([])
+  })
+  it('uses the first of the target month when there is no execution date', () => {
+    expect(kinds([sched({ targetMonth: '2026-12' })])).toEqual(['execution_overdue'])
+    expect(kinds([sched({ targetMonth: '2027-01' })])).toEqual(['execution_due'])
+  })
+  it('flags a past execution date that is still pending as overdue (red)', () => {
+    expect(computeAlerts([sched({ executionDate: '2026-12-01' })], TODAY, 'sales')[0]).toMatchObject({ kind: 'execution_overdue', severity: 'red' })
+  })
+  it('does not alert on a completed job', () => {
+    expect(kinds([sched({ stage: 'Completed', status: 'Completed', executionDate: '2026-12-01' })])).toEqual([])
+  })
+})
+
+describe('who receives which alert', () => {
+  it('sales and admin get every kind; the OM only execution; controller none; legal agreement expiry', () => {
+    expect(alertKindsFor('sales')).toEqual(expect.arrayContaining(['quote_stalled', 'agreement_expiry', 'execution_due', 'execution_overdue']))
+    expect(alertKindsFor('om')).toEqual(['execution_due', 'execution_overdue'])
+    expect(alertKindsFor('controller')).toEqual([])
+    expect(alertKindsFor('legal')).toEqual(['agreement_expiry'])
+  })
+  it('drops alerts the role does not receive', () => {
+    const rows = [row({ quotationSentAt: '2026-01-01' })]
+    expect(computeAlerts(rows, TODAY, 'om')).toEqual([])
+    expect(computeAlerts(rows, TODAY, 'sales')).toHaveLength(1)
+  })
+  it('puts red alerts first', () => {
+    const rows = [
+      row({ leadId: 'a', stage: 'Awarded', status: 'Site Code & Agreement Done', agreementExpiresAt: '2027-01-20' }),
+      row({ leadId: 'b', quotationSentAt: '2026-01-01' }),
+    ]
+    expect(computeAlerts(rows, TODAY, 'admin').map((a) => a.leadId)).toEqual(['b', 'a'])
+  })
+  it('defaults match the scope document', () => {
+    expect(DEFAULT_ALERT_CONFIG).toEqual({ stalledDays: 14, agreementDays: [45, 30], executionDays: [30, 14, 7] })
+  })
+})
+
+describe('toCsv', () => {
+  it('writes a header and quotes commas, quotes and newlines', () => {
+    const csv = toCsv([{ key: 'a', label: 'A' }, { key: 'b', label: 'B' }], [{ a: 'x,y', b: 'say "hi"\nnow' }])
+    expect(csv).toBe('A,B\r\n"x,y","say ""hi""\nnow"\r\n')
+  })
+  it('neutralises spreadsheet formulas', () => {
+    const csv = toCsv([{ key: 'a', label: 'A' }], [{ a: '=SUM(A1)' }, { a: '+1' }, { a: '@x' }, { a: '-2' }])
+    expect(csv.split('\r\n').slice(1, 5)).toEqual(["'=SUM(A1)", "'+1", "'@x", "'-2"])
+  })
+  it('renders null and undefined as empty', () => {
+    expect(toCsv([{ key: 'a', label: 'A' }], [{ a: null }, {}])).toBe('A\r\n\r\n\r\n')
+  })
+})
+
+describe('reports', () => {
+  const rows = [
+    row({ leadId: '1', stage: 'Awarded', status: 'Awarded' }),
+    row({ leadId: '2', stage: 'Awarded', status: 'Site Code Entered', siteCode: 'S1' }),
+    row({ leadId: '3', stage: 'Awarded', status: 'Agreement Signed' }),
+    row({ leadId: '4', stage: 'Awarded', status: 'Site Code & Agreement Done' }),
+    row({ leadId: '5', track: 'special', stage: 'Scheduled Backlog', status: 'Scheduled', executionDate: '2026-12-01' }),
+    row({ leadId: '6', track: 'special', stage: 'Scheduled Backlog', status: 'Scheduled', executionDate: '2027-02-01' }),
+    row({ leadId: '7', track: 'special', stage: 'Completed', status: 'Completed' }),
+  ]
+  it('pending agreements: awarded without a signed agreement', () => {
+    expect(reportRows('pending_agreements', rows, TODAY).map((r) => r.leadId)).toEqual(['1', '2'])
+  })
+  it('pending site codes: awarded without a site code', () => {
+    expect(reportRows('pending_site_codes', rows, TODAY).map((r) => r.leadId)).toEqual(['1', '3'])
+  })
+  it('pending special jobs, with an overdue flag', () => {
+    const r = reportRows('pending_special', rows, TODAY)
+    expect(r.map((x) => [x.leadId, x.overdue])).toEqual([['5', 'Yes'], ['6', 'No']])
+  })
+  it('is role gated', () => {
+    expect(reportAllowed('pending_agreements', 'legal')).toBe(true)
+    expect(reportAllowed('pending_agreements', 'om')).toBe(false)
+    expect(reportAllowed('pending_site_codes', 'controller')).toBe(true)
+    expect(reportAllowed('pending_site_codes', 'legal')).toBe(false)
+    expect(reportAllowed('pending_special', 'om')).toBe(true)
+    expect(reportAllowed('funnel', 'om')).toBe(false)
+    expect(reportAllowed('funnel', 'gm')).toBe(true)
+  })
+})
+
+describe('summarize', () => {
+  const rows = [
+    row({ leadId: '1', stage: 'Costing', latestAmount: 100 }),
+    row({ leadId: '2', stage: 'Client Follow-Up', quotationSentAt: '2026-12-01', latestAmount: 200 }),
+    row({ leadId: '3', stage: 'Awarded', quotationSentAt: '2026-11-01', latestAmount: 300 }),
+    row({ leadId: '4', stage: 'Lost', quotationSentAt: '2026-11-01', latestAmount: 50 }),
+    row({ leadId: '5', track: 'special', stage: 'Completed', quotationSentAt: '2026-11-01', latestAmount: 10 }),
+  ]
+  it('counts jobs per stage', () => {
+    const s = summarize(rows, () => true)
+    expect(s.stages.find((x) => x.stage === 'Costing')?.count).toBe(1)
+    expect(s.total).toBe(5)
+  })
+  it('conversion: quotations sent vs awarded vs lost (Completed counts as awarded)', () => {
+    const s = summarize(rows, () => true)
+    expect(s.conversion).toEqual({ quotationsSent: 4, awarded: 2, lost: 1 })
+  })
+  it('sums values only where the viewer may see the price', () => {
+    const s = summarize(rows, (r) => r.stage !== 'Costing')
+    expect(s.stages.find((x) => x.stage === 'Costing')).toMatchObject({ count: 1, value: null })
+    expect(s.stages.find((x) => x.stage === 'Awarded')?.value).toBe(300)
+  })
+})
+
+describe('filterRows', () => {
+  const rows = [
+    row({ leadId: '1', track: 'regular', division: 'Janitorial', omId: 'a', createdAt: '2026-03-01' }),
+    row({ leadId: '2', track: 'special', division: 'Pest Control', omId: 'b', createdAt: '2026-06-15' }),
+  ]
+  it('filters by track, division, OM and an inclusive date range', () => {
+    expect(filterRows(rows, { track: 'special' }).map((r) => r.leadId)).toEqual(['2'])
+    expect(filterRows(rows, { division: 'Janitorial' }).map((r) => r.leadId)).toEqual(['1'])
+    expect(filterRows(rows, { omId: 'b' }).map((r) => r.leadId)).toEqual(['2'])
+    expect(filterRows(rows, { from: '2026-03-01', to: '2026-03-01' }).map((r) => r.leadId)).toEqual(['1'])
+    expect(filterRows(rows, {}).length).toBe(2)
+  })
+})

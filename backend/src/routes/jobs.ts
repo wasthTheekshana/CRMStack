@@ -4,8 +4,12 @@ import { validateUUIDParam } from '../middleware/validateUUID';
 import { listPrices, addPrice } from '../controllers/priceController';
 import { createRegularJob, createSpecialJob, getJob, actOnJob, seedRegularStages, listOperationManagers } from '../controllers/jobController';
 
+import { getOverview, exportReport } from '../controllers/jobReportController';
+
 const router = Router();
 
+router.get('/overview',             requireAuth, getOverview);
+router.get('/reports/:name',        requireAuth, exportReport);
 router.get('/operation-managers',   requireAuth, listOperationManagers);
 router.post('/regular',             requireAuth, createRegularJob);
 router.post('/special',             requireAuth, createSpecialJob);
