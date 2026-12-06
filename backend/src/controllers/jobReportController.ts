@@ -1,3 +1,4 @@
+import { todayInColombo } from '../lib/dates';
 import { toXlsxBuffer } from '../lib/xlsxExport';
 import { Request, Response } from 'express';
 import { canViewPrice } from '../lib/pricing';
@@ -9,7 +10,7 @@ import { findJobReportRows } from '../models/jobReportModel';
 import { findConfigByTenantId } from '../models/tenantConfigModel';
 import { deliverJobAlerts } from '../services/jobAlertService';
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => todayInColombo();
 const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
 const isDate = (v: string | undefined) => v === undefined || /^\d{4}-\d{2}-\d{2}$/.test(v);
 

@@ -1,3 +1,4 @@
+import { todayInColombo } from '../lib/dates';
 import { query } from '../config/db';
 import type { Role } from '../lib/permissions';
 import { DEFAULT_ALERT_CONFIG, JobAlert, alertKindsFor, computeAlerts } from '../lib/jobReports';
@@ -33,7 +34,7 @@ async function claim(tenantId: string, a: JobAlert): Promise<boolean> {
  * Deliver today's new job alerts for one tenant as in-app notifications and email.
  * Each threshold is delivered once per job. The OM only hears about their own jobs.
  */
-export async function deliverJobAlerts(tenantId: string, today = new Date().toISOString().slice(0, 10)):
+export async function deliverJobAlerts(tenantId: string, today = todayInColombo()):
   Promise<{ alerts: number; notifications: number }> {
   const cfg = (await findConfigByTenantId(tenantId))?.alertConfig ?? DEFAULT_ALERT_CONFIG;
   const rows = await findJobReportRows(tenantId, '', 'admin');

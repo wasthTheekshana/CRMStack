@@ -1,5 +1,5 @@
 import { pool, query } from '../config/db';
-import { MAX_PRICE_VERSIONS } from '../lib/pricing';
+import { MAX_PRICE_VERSIONS, versionPreconditionError } from '../lib/pricing';
 import type { JobState } from '../lib/regularWorkflow';
 
 export const mapPrice = (r: Record<string, unknown>) => ({
@@ -32,7 +32,7 @@ export async function insertNextVersion(p: {
   leadId: string; tenantId: string; userId: string;
   amount: number; reasonId?: string; notes?: string; clientRequestAt?: Date;
   expected: JobState; next: JobState;
-}): Promise<{ version: PriceVersion; previousAmount: number | null } | { conflict: true } | { limitReached: true }> {
+}): Promise<{ version: PriceVersion; previousAmount: number | null } | { conflict: true } | { limitReached: true } | { invalid: string }> {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -57,6 +57,11 @@ export async function insertNextVersion(p: {
     if (count >= MAX_PRICE_VERSIONS) {
       await client.query('ROLLBACK');
       return { limitReached: true };
+    }
+    const invalid = versionPreconditionError(count, p.reasonId);
+    if (invalid) {
+      await client.query('ROLLBACK');
+      return { invalid };
     }
     const changed = p.expected.stage !== p.next.stage || p.expected.status !== p.next.status
       || p.expected.firstApproverId !== p.next.firstApproverId;

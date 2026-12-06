@@ -102,3 +102,12 @@ export function canChangeRate(p: { role: Role; userId: string; track: string; ra
   if (p.track !== 'regular') return true
   return !p.rateEditorId || p.userId === p.rateEditorId
 }
+
+/**
+ * Rules that must hold at the moment a version is inserted, so they are checked again inside the
+ * row lock (two first prices submitted together would both have passed the earlier, unlocked check).
+ */
+export function versionPreconditionError(existingVersions: number, reasonId: string | undefined): string | null {
+  if (existingVersions >= 1 && !reasonId) return 'A revision reason is required for every price after the first'
+  return null
+}

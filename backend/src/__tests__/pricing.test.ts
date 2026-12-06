@@ -113,3 +113,15 @@ describe('canChangeRate (A1: a single designated rate editor)', () => {
     expect(canChangeRate({ role: 'legal', userId: 'u1', track: 'regular', rateEditorId: 'u1' })).toBe(false)
   })
 })
+
+describe('versionPreconditionError (checked again inside the price lock)', () => {
+  const { versionPreconditionError } = require('../lib/pricing') as typeof import('../lib/pricing')
+  it('requires a revision reason for any version after the first', () => {
+    expect(versionPreconditionError(1, undefined)).toMatch(/reason/i)
+    expect(versionPreconditionError(3, undefined)).toMatch(/reason/i)
+  })
+  it('accepts the first version without a reason, and later ones with a reason', () => {
+    expect(versionPreconditionError(0, undefined)).toBeNull()
+    expect(versionPreconditionError(2, 'rev_customer_request')).toBeNull()
+  })
+})

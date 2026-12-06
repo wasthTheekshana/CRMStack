@@ -200,8 +200,8 @@ describe('alert buckets (one notification per threshold crossed)', () => {
     expect(bucketOf(sched('2026-12-12'))).toBe('7')
     expect(bucketOf(sched('2026-12-01'))).toBe('overdue')
   })
-  it('a stalled quotation has one bucket', () => {
-    expect(bucketOf(row({ quotationSentAt: '2026-11-01' }))).toBe('stalled')
+  it('a stalled quotation has one bucket per sent date', () => {
+    expect(bucketOf(row({ quotationSentAt: '2026-11-01' }))).toBe('stalled:2026-11-01')
   })
 })
 
@@ -221,5 +221,20 @@ describe('validateAlertConfig', () => {
   it('removes duplicates', () => {
     const r = validateAlertConfig({ stalledDays: 14, agreementDays: [30, 30], executionDays: [7] })
     expect(r.ok && r.value.agreementDays).toEqual([30])
+  })
+})
+
+describe('stalled quotation alerts fire again after a re-sent quotation', () => {
+  it('uses a different bucket for each sent date', () => {
+    const first = computeAlerts([row({ quotationSentAt: '2026-11-01' })], TODAY, 'sales')[0]
+    const second = computeAlerts([row({ quotationSentAt: '2026-11-20' })], TODAY, 'sales')[0]
+    expect(first.kind).toBe('quote_stalled')
+    expect(first.bucket).not.toBe(second.bucket)
+    expect(first.bucket.length).toBeLessThanOrEqual(20) // alert_log.bucket is VARCHAR(20)
+  })
+  it('keeps the same bucket on later days so it is still delivered only once per sent date', () => {
+    const a = computeAlerts([row({ quotationSentAt: '2026-11-01' })], '2026-12-06', 'sales')[0]
+    const b = computeAlerts([row({ quotationSentAt: '2026-11-01' })], '2026-12-20', 'sales')[0]
+    expect(a.bucket).toBe(b.bucket)
   })
 })

@@ -77,6 +77,10 @@ export async function addPrice(req: Request, res: Response) {
       res.status(409).json({ error: 'A job can have at most 10 price versions' });
       return;
     }
+    if ('invalid' in inserted) {
+      res.status(400).json({ error: inserted.invalid });
+      return;
+    }
 
     const actor = actorOf(req);
     void recordAudit([

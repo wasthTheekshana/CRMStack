@@ -101,7 +101,7 @@ export function computeAlerts(
 
     if (QUOTE_OUT_STAGES.includes(r.stage) && r.quotationSentAt) {
       const waiting = daysBetween(r.quotationSentAt, today)
-      if (waiting > cfg.stalledDays) push('quote_stalled', 'red', 'stalled', `Quotation waiting ${waiting} days for a reply`)
+      if (waiting > cfg.stalledDays) push('quote_stalled', 'red', `stalled:${r.quotationSentAt}`, `Quotation waiting ${waiting} days for a reply`)
     }
 
     if (r.stage === 'Awarded' && r.agreementExpiresAt) {

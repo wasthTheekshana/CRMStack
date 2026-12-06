@@ -4,6 +4,7 @@
  * Lost and Rejected), so a rule's `from` stage selects the track it applies to.
  */
 import type { Role } from './permissions'
+import { todayInColombo } from './dates'
 
 export const REGULAR_STAGES = [
   'Inquiry Received',
@@ -78,7 +79,7 @@ export function agreementExpiry(signedAt: string): string {
   return `${y + 1}-${String(m).padStart(2, '0')}-${String(day).padStart(2, '0')}`
 }
 
-const todayIso = () => new Date().toISOString().slice(0, 10)
+const todayIso = () => todayInColombo()
 
 // Statuses inside the Awarded stage. Site code (Controllers) and the legal agreement run in parallel.
 const AWARDED = 'Awarded'
