@@ -36,7 +36,7 @@ const FIELD_LABELS: Record<keyof NewRegularJobInput, string> = {
 
 export function NewRegularJobDialog({ open, onClose, onCreated, track = 'regular' }: Props) {
   const special = track !== 'regular'
-  const trackLabel = track === 'petty' ? 'Petty Cost' : track === 'special' ? 'Special' : 'Regular'
+  const trackLabel = track === 'petty' ? 'Pest Control' : track === 'special' ? 'Special' : 'Regular'
   const { config, loadConfig } = useTenantStore()
   const [form, setForm]       = useState<NewRegularJobInput>(EMPTY)
   const [extras, setExtras]   = useState<SpecialJobExtras>({ company: 'AES' })

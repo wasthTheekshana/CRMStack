@@ -78,7 +78,7 @@ export function JobSettings() {
             <Input id="al-agreement" value={agreement} onChange={(e) => setAgreement(e.target.value)} />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="al-execution">Special / Petty Cost execution (days before)</Label>
+            <Label htmlFor="al-execution">Special / Pest Control execution (days before)</Label>
             <Input id="al-execution" value={execution} onChange={(e) => setExecution(e.target.value)} />
           </div>
         </div>
@@ -90,7 +90,7 @@ export function JobSettings() {
         <div>
           <h3 className="font-semibold">Job board stages</h3>
           <p className="text-sm text-muted-foreground">
-            Sets the pipeline board to the Regular, Special and Petty Cost job stages. Do this once when the workspace is first set up.
+            Sets the pipeline board to the Regular, Special and Pest Control job stages. Do this once when the workspace is first set up.
           </p>
         </div>
         {stray !== null && (

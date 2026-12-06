@@ -58,7 +58,7 @@ export function JobOverviewPage() {
               <SelectItem value={ALL}>All tracks</SelectItem>
               <SelectItem value="regular">Regular</SelectItem>
               <SelectItem value="special">Special</SelectItem>
-              <SelectItem value="petty">Petty Cost</SelectItem>
+              <SelectItem value="petty">Pest Control</SelectItem>
             </SelectContent>
           </Select>
           <Select value={division} onValueChange={setDivision}>

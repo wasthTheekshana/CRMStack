@@ -24,8 +24,8 @@ type Track = 'regular' | 'special' | 'petty';
 const INTAKE: Record<Track, { stage: string; status: string; label: string }> = {
   regular: { stage: 'Site Survey', status: 'Pending BDC', label: 'Regular' },
   special: { stage: 'Special Costing', status: 'Pending Costing', label: 'Special' },
-  // Petty Cost follows the Special process exactly (same stages and rules); only the series and form differ.
-  petty:   { stage: 'Special Costing', status: 'Pending Costing', label: 'Petty Cost' },
+  // Pest Control follows the Special process exactly (same stages and rules); only the series and form differ.
+  petty:   { stage: 'Special Costing', status: 'Pending Costing', label: 'Pest Control' },
 };
 
 /** Best-effort in-app notification: a failure here must never break the user's action. */

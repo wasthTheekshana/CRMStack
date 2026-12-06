@@ -342,7 +342,7 @@ export function LeadsPage() {
             </Button>
             <Button variant="outline" onClick={() => setNewJobTrack('petty')} className="w-full sm:w-auto">
               <Plus className="h-4 w-4 mr-2" />
-              New Petty Cost Job
+              New Pest Control Job
             </Button>
           </>
         )}
