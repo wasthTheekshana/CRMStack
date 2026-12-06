@@ -1,3 +1,4 @@
+import { JobForms, DEFAULT_JOB_FORMS } from '../lib/jobForms';
 import { query } from '../config/db';
 import { DEFAULT_LOOKUP_LISTS, LookupLists } from '../lib/lookupLists';
 import { DEFAULT_ALERT_CONFIG, AlertConfig } from '../lib/jobReports';
@@ -63,6 +64,9 @@ export interface BrandingConfig {
   faviconUrl?:   string;
 }
 
+/** Job-wide settings. rateEditorId: the single user allowed to price Regular jobs (A1); null = anyone permitted. */
+export interface JobSettings { rateEditorId: string | null }
+
 export interface TenantConfig {
   tenantId:             string;
   salesStages:          SalesStageConfig[];
@@ -75,6 +79,8 @@ export interface TenantConfig {
   branding:             BrandingConfig;
   lookupLists:          LookupLists;
   alertConfig:          AlertConfig;
+  jobForms:             JobForms;
+  jobSettings:          JobSettings;
   updatedAt:            Date | null;
 }
 
@@ -111,6 +117,8 @@ export const mapConfig = (row: Record<string, unknown>): TenantConfig => ({
   // A missing list (or an untouched '{}') falls back to the seeded defaults.
   lookupLists:         { ...DEFAULT_LOOKUP_LISTS, ...((row.lookup_lists as Partial<LookupLists>) || {}) },
   alertConfig:         { ...DEFAULT_ALERT_CONFIG, ...((row.alert_config as Partial<AlertConfig>) || {}) },
+  jobForms:            { ...DEFAULT_JOB_FORMS, ...((row.job_forms as Partial<JobForms>) || {}) },
+  jobSettings:         { rateEditorId: null, ...((row.job_settings as Partial<JobSettings>) || {}) },
   updatedAt:           row.updated_at as Date | null,
 });
 
@@ -134,9 +142,11 @@ export async function upsertConfig(tenantId: string, data: {
   branding?:            BrandingConfig;
   lookupLists?:         Partial<LookupLists>;
   alertConfig?:         AlertConfig;
+  jobForms?:            JobForms;
+  jobSettings?:         JobSettings;
 }): Promise<TenantConfig> {
   const result = await query(
-    `INSERT INTO tenant_configs (tenant_id, sales_stages, solutions, custom_fields, visible_fields, field_groups, dashboard_widgets, core_field_visibility, branding, lookup_lists, alert_config)
+    `INSERT INTO tenant_configs (tenant_id, sales_stages, solutions, custom_fields, visible_fields, field_groups, dashboard_widgets, core_field_visibility, branding, lookup_lists, alert_config, job_forms, job_settings)
      VALUES (
        $1,
        COALESCE($2::jsonb, '[]'::jsonb),
@@ -148,7 +158,9 @@ export async function upsertConfig(tenantId: string, data: {
        COALESCE($8::jsonb, '{}'::jsonb),
        COALESCE($9::jsonb, '{}'::jsonb),
        COALESCE($10::jsonb, '{}'::jsonb),
-       COALESCE($11::jsonb, '{}'::jsonb)
+       COALESCE($11::jsonb, '{}'::jsonb),
+       COALESCE($12::jsonb, '{}'::jsonb),
+       COALESCE($13::jsonb, '{}'::jsonb)
      )
      ON CONFLICT (tenant_id) DO UPDATE SET
        sales_stages          = COALESCE($2::jsonb, tenant_configs.sales_stages),
@@ -161,6 +173,8 @@ export async function upsertConfig(tenantId: string, data: {
        branding              = COALESCE($9::jsonb, tenant_configs.branding),
        lookup_lists          = COALESCE($10::jsonb, tenant_configs.lookup_lists),
        alert_config          = COALESCE($11::jsonb, tenant_configs.alert_config),
+       job_forms             = COALESCE($12::jsonb, tenant_configs.job_forms),
+       job_settings          = COALESCE($13::jsonb, tenant_configs.job_settings),
        updated_at            = NOW()
      RETURNING *`,
     [
@@ -175,6 +189,8 @@ export async function upsertConfig(tenantId: string, data: {
       data.branding             != null ? JSON.stringify(data.branding)            : null,
       data.lookupLists          != null ? JSON.stringify(data.lookupLists)         : null,
       data.alertConfig          != null ? JSON.stringify(data.alertConfig)         : null,
+      data.jobForms             != null ? JSON.stringify(data.jobForms)            : null,
+      data.jobSettings          != null ? JSON.stringify(data.jobSettings)         : null,
     ]
   );
   return mapConfig(result.rows[0]);

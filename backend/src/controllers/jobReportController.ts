@@ -1,3 +1,4 @@
+import { toXlsxBuffer } from '../lib/xlsxExport';
 import { Request, Response } from 'express';
 import { canViewPrice } from '../lib/pricing';
 import {
@@ -42,7 +43,8 @@ export async function getOverview(req: Request, res: Response) {
 export async function exportReport(req: Request, res: Response) {
   try {
     const { role, userId, tenantId } = req.user!;
-    const name = String(req.params.name).replace(/\.csv$/, '') as ReportName;
+    const asXlsx = /\.xlsx$/.test(String(req.params.name)) || req.query.format === 'xlsx';
+    const name = String(req.params.name).replace(/\.(csv|xlsx)$/, '') as ReportName;
     if (!REPORT_NAMES.includes(name)) {
       res.status(404).json({ error: 'Unknown report' });
       return;
@@ -52,6 +54,12 @@ export async function exportReport(req: Request, res: Response) {
       return;
     }
     const rows = await findJobReportRows(tenantId, userId, role);
+    if (asXlsx) {
+      res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      res.setHeader('Content-Disposition', `attachment; filename="${name}-${today()}.xlsx"`);
+      res.send(toXlsxBuffer(REPORT_COLUMNS[name], reportRows(name, rows, today()), name));
+      return;
+    }
     const csv = toCsv(REPORT_COLUMNS[name], reportRows(name, rows, today()));
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="${name}-${today()}.csv"`);

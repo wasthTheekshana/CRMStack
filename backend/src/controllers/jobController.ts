@@ -1,3 +1,4 @@
+import { findConfigByTenantId } from '../models/tenantConfigModel';
 import { Request, Response } from 'express';
 import { validateNewJob, validateNewSpecialJob } from '../lib/jobInput';
 import { jobRef } from '../lib/jobRef';
@@ -12,6 +13,8 @@ import {
 import { canSeeJob } from '../lib/jobVisibility';
 import { canViewPrice } from '../lib/pricing';
 import { upsertConfig } from '../models/tenantConfigModel';
+import { validateExtraValues, DEFAULT_JOB_FORMS, FormTrack } from '../lib/jobForms';
+import { canChangeRate } from '../lib/pricing';
 import { countAttachmentsByCategory } from '../models/attachmentModel';
 import { countVersions } from '../models/priceModel';
 import {
@@ -197,12 +200,22 @@ async function createJob(req: Request, res: Response, track: Track) {
       res.status(403).json({ error: 'Only Marketing / Sales can log an inquiry' });
       return;
     }
-    const parsed = track !== 'regular' ? validateNewSpecialJob(req.body) : validateNewJob(req.body);
+    const config = await findConfigByTenantId(tenantId);
+    const form = (config?.jobForms ?? DEFAULT_JOB_FORMS)[track];
+    const parsed = track !== 'regular' ? validateNewSpecialJob(req.body, form.hidden) : validateNewJob(req.body, form.hidden);
     if (!parsed.ok) {
       res.status(400).json({ error: parsed.error });
       return;
     }
     const input = parsed.value;
+    const extra = validateExtraValues(form.extra, (req.body as { extra?: unknown } | null)?.extra);
+    if (!extra.ok) {
+      res.status(400).json({ error: extra.error });
+      return;
+    }
+    // Q1 (ruling): an Ongoing Site job skips the site visit and BDC and goes straight to costing.
+    const ongoing = track === 'regular' && input.jobType === 'Ongoing Site';
+    const start = ongoing ? { stage: 'Costing', status: 'Pending Costing' } : { stage: intake.stage, status: intake.status };
 
     const om = await findActiveUserWithRole(input.omId, tenantId, 'om');
     if (!om) {
@@ -224,7 +237,7 @@ async function createJob(req: Request, res: Response, track: Track) {
 
     const result = await insertJobWithLead({
       tenantId, ownerId: userId, ownerEmail: email, companyId, input,
-      track, stage: intake.stage, status: intake.status,
+      track, stage: start.stage, status: start.status, customFields: extra.value,
       leadLimit: req.tenant?.leadLimit ?? null,
     });
     if ('limitReached' in result) {
@@ -245,9 +258,21 @@ async function createJob(req: Request, res: Response, track: Track) {
       title: `New ${intake.label} inquiry ${jobRef(track, result.serialNo)}`,
       body: track !== 'regular'
         ? `${input.companyName} (${input.division}) — enter the costing for this ${intake.label} job.`
-        : `${input.companyName} (${input.division}) — schedule the site inspection and prepare the BDC.`,
+        : ongoing
+          ? `${input.companyName} (${input.division}) — ongoing site, no site visit needed. Controllers will cost it.`
+          : `${input.companyName} (${input.division}) — schedule the site inspection and prepare the BDC.`,
       link: `/?lead=${result.leadId}`,
     });
+    if (ongoing) {
+      for (const id of await findActiveUserIdsByRole(tenantId, 'controller')) {
+        void notifySafe({
+          tenantId, userId: id, type: 'job_stage',
+          title: `Ongoing Site job ${jobRef(track, result.serialNo)} is ready for costing`,
+          body: `${input.companyName} (${input.division}) needs a price.`,
+          link: `/?lead=${result.leadId}`,
+        });
+      }
+    }
     res.status(201).json({ ...result, ref: jobRef(track, result.serialNo) });
   } catch (err) {
     console.error(err);
@@ -268,12 +293,22 @@ export async function getJob(req: Request, res: Response) {
     const lead = await findLeadById(req.params.leadId, tenantId);
     const { role, userId } = req.user!;
     const state = { stage: job.stage, status: job.status, firstApproverId: job.firstApproverId };
+    const cfg = await findConfigByTenantId(tenantId);
+    const rateEditorId = cfg?.jobSettings.rateEditorId ?? null;
+    const priceVisible = canViewPrice(role, job.stage, job.track);
     res.json({
       ...job,
       companyName: lead?.companyName ?? null,
       contacts: lead?.contacts ?? [],
-      allowedActions: allowedActionsFor(state, role, userId, job.firstMonthInvoiced !== null),
-      priceVisible: canViewPrice(role, job.stage, job.track),
+      // A1: with a designated rate editor, other users are not offered the add-price action.
+      allowedActions: allowedActionsFor(state, role, userId, job.firstMonthInvoiced !== null)
+        .filter((a) => a !== 'add_price' || canChangeRate({ role, userId, track: job.track, rateEditorId })),
+      priceVisible,
+      // Advance Cheque Amount is money: shown only where the price is.
+      advanceChequeAmount: priceVisible ? job.advanceChequeAmount : null,
+      formFields: ((cfg?.jobForms ?? DEFAULT_JOB_FORMS)[job.track as FormTrack]?.extra ?? []).map((f) => ({
+        id: f.id, label: f.label, type: f.type, value: ((lead?.customFields ?? {}) as Record<string, unknown>)[`jf_${f.id}`] ?? null,
+      })),
     });
   } catch (err) {
     console.error(err);

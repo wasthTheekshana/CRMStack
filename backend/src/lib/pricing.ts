@@ -90,3 +90,15 @@ export function validateNewPrice(
 export function redactLead<T extends { estimatedRevenue?: unknown }>(lead: T, canView: boolean): T {
   return canView ? lead : { ...lead, estimatedRevenue: null }
 }
+
+/**
+ * A1 (ruling): AES wants a single person to enter or change rates. When the admin designates a rate
+ * editor, only that user (and admin) may price Regular jobs. The OM's costing of Special and
+ * Pest Control jobs is separate and not limited by it.
+ */
+export function canChangeRate(p: { role: Role; userId: string; track: string; rateEditorId: string | null }): boolean {
+  if (!canEditPrice(p.role)) return false
+  if (p.role === 'admin') return true
+  if (p.track !== 'regular') return true
+  return !p.rateEditorId || p.userId === p.rateEditorId
+}

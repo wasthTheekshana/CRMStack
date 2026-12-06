@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import { recordAudit, actorOf } from '../lib/audit';
-import { canEditPrice, canViewPrice, validateNewPrice } from '../lib/pricing';
+import { canChangeRate, canEditPrice, canViewPrice, validateNewPrice } from '../lib/pricing';
 import { applyAction } from '../lib/regularWorkflow';
 import { findConfigByTenantId } from '../models/tenantConfigModel';
 import { findJobByLeadId } from '../models/jobModel';
@@ -43,6 +43,10 @@ export async function addPrice(req: Request, res: Response) {
     }
 
     const config = await findConfigByTenantId(tenantId);
+    if (!canChangeRate({ role, userId, track: job.track, rateEditorId: config?.jobSettings.rateEditorId ?? null })) {
+      res.status(403).json({ error: 'Only the designated rate editor can change rates on this job' });
+      return;
+    }
     const reasonIds = (config?.lookupLists.revisionReasons ?? []).map((r) => r.id);
     const count = await countVersions(job.leadId, tenantId);
     const parsed = validateNewPrice(req.body, count, reasonIds);

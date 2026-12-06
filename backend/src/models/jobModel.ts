@@ -36,6 +36,8 @@ export const mapJob = (r: Record<string, unknown>) => ({
   inspectedBy:     (r.inspected_by as string | null) ?? null,
   quotationPreparedBy: (r.quotation_prepared_by as string | null) ?? null,
   promotedBy:      (r.promoted_by as string | null) ?? null,
+  jobType:         (r.job_type as string | null) ?? null,
+  advanceChequeAmount: r.advance_cheque_amount == null ? null : Number(r.advance_cheque_amount),
   ownerId:         (r.owner_id as string | undefined),
 });
 export type Job = ReturnType<typeof mapJob>;
@@ -54,6 +56,7 @@ export async function nextSerial(tenantId: string, track: string, db: Db = pool)
 export async function insertJobWithLead(p: {
   tenantId: string; ownerId: string; ownerEmail: string; companyId: string | null;
   input: NewJobInput; track: 'regular' | 'special' | 'petty'; stage: string; status: string; leadLimit: number | null;
+  customFields?: Record<string, unknown>;
 }): Promise<{ leadId: string; serialNo: number } | { limitReached: true; limit: number }> {
   const client = await pool.connect();
   try {
@@ -75,22 +78,23 @@ export async function insertJobWithLead(p: {
       `INSERT INTO leads
          (company_name, company_id, solution, contacts, sales_stage, estimated_revenue,
           probability, owner_id, owner_email, tenant_id, custom_fields)
-       VALUES ($1,$2,$3,$4,$5,0,0,$6,$7,$8,'{}')
+       VALUES ($1,$2,$3,$4,$5,0,0,$6,$7,$8,$9::jsonb)
        RETURNING id`,
       [p.input.companyName, p.companyId, p.input.solution, JSON.stringify(contacts),
-       p.stage, p.ownerId, p.ownerEmail, p.tenantId],
+       p.stage, p.ownerId, p.ownerEmail, p.tenantId, JSON.stringify(p.customFields ?? {})],
     );
     const leadId = lead.rows[0].id as string;
     const serialNo = await nextSerial(p.tenantId, p.track, client);
     await client.query(
       `INSERT INTO lead_jobs
          (lead_id, tenant_id, track, serial_no, division, om_id, inquiry_source_id, stage, status,
-          company, customer_type, inspected_by, quotation_prepared_by, promoted_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+          company, customer_type, inspected_by, quotation_prepared_by, promoted_by, job_type, advance_cheque_amount)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
       [leadId, p.tenantId, p.track, serialNo, p.input.division, p.input.omId,
        p.input.inquirySourceId, p.stage, p.status,
        p.input.company ?? null, p.input.customerType ?? null, p.input.inspectedBy ?? null,
-       p.input.quotationPreparedBy ?? null, p.input.promotedBy ?? null],
+       p.input.quotationPreparedBy ?? null, p.input.promotedBy ?? null,
+       p.track === 'regular' ? (p.input.jobType ?? 'New Site') : null, p.input.advanceChequeAmount ?? null],
     );
     await client.query('COMMIT');
     return { leadId, serialNo };

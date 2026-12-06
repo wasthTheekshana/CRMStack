@@ -13,13 +13,15 @@ import { validateLookupLists, DEFAULT_LOOKUP_LISTS } from '../lib/lookupLists';
 import { validateAlertConfig, DEFAULT_ALERT_CONFIG } from '../lib/jobReports';
 import { allStageConfig } from '../lib/regularWorkflow';
 
+import { validateJobForms, DEFAULT_JOB_FORMS } from '../lib/jobForms';
+import { findUserByIdInTenant } from '../models/userModel';
 import { checkStageEdit } from '../lib/stageGuard';
 const JOB_STAGE_NAMES =new Set(allStageConfig().map((s) => s.name));
 
 // Config sections whose changes are written to the audit log.
 const AUDITED_CONFIG_KEYS = [
   'salesStages', 'solutions', 'customFields', 'visibleFields',
-  'fieldGroups', 'dashboardWidgets', 'coreFieldVisibility', 'branding', 'lookupLists', 'alertConfig',
+  'fieldGroups', 'dashboardWidgets', 'coreFieldVisibility', 'branding', 'lookupLists', 'alertConfig', 'jobForms', 'jobSettings',
 ] as const;
 
 /** GET /api/tenant/config — returns the config for the requesting tenant */
@@ -41,6 +43,8 @@ export async function getConfig(req: Request, res: Response) {
         branding:             {},
         lookupLists:          DEFAULT_LOOKUP_LISTS,
         alertConfig:          DEFAULT_ALERT_CONFIG,
+        jobForms:             DEFAULT_JOB_FORMS,
+        jobSettings:          { rateEditorId: null },
       });
       return;
     }
@@ -56,7 +60,7 @@ export async function getConfig(req: Request, res: Response) {
 export async function updateConfig(req: Request, res: Response) {
   const {
     salesStages, solutions, customFields, visibleFields,
-    fieldGroups, dashboardWidgets, coreFieldVisibility, branding, lookupLists, alertConfig,
+    fieldGroups, dashboardWidgets, coreFieldVisibility, branding, lookupLists, alertConfig, jobForms, jobSettings,
   } = req.body;
 
   let alertConfigValue;
@@ -67,6 +71,33 @@ export async function updateConfig(req: Request, res: Response) {
       return;
     }
     alertConfigValue = checked.value;
+  }
+
+  let jobFormsValue;
+  if (jobForms != null) {
+    const checked = validateJobForms(jobForms);
+    if (!checked.ok) {
+      res.status(400).json({ error: checked.error });
+      return;
+    }
+    jobFormsValue = checked.value;
+  }
+
+  let jobSettingsValue;
+  if (jobSettings != null) {
+    const id = (jobSettings as { rateEditorId?: unknown }).rateEditorId;
+    if (id !== null && id !== undefined && typeof id !== 'string') {
+      res.status(400).json({ error: 'rateEditorId must be a user id or null' });
+      return;
+    }
+    if (typeof id === 'string' && id) {
+      const u = await findUserByIdInTenant(id, req.user!.tenantId);
+      if (!u || !u.isActive || !['controller', 'sales', 'admin'].includes(String(u.role))) {
+        res.status(400).json({ error: 'The rate editor must be an active controller, sales or admin user in this workspace' });
+        return;
+      }
+    }
+    jobSettingsValue = { rateEditorId: typeof id === 'string' && id ? id : null };
   }
 
   if (lookupLists != null) {
@@ -173,6 +204,7 @@ export async function updateConfig(req: Request, res: Response) {
     const config = await upsertConfig(tenantId, {
       salesStages, solutions, customFields, visibleFields,
       fieldGroups, dashboardWidgets, coreFieldVisibility, branding, lookupLists, alertConfig: alertConfigValue,
+      jobForms: jobFormsValue, jobSettings: jobSettingsValue,
     });
     const clip = (v: string | null) => (v !== null && v.length > 2000 ? v.slice(0, 2000) : v);
     void recordAudit(

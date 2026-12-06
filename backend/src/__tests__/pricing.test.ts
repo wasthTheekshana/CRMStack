@@ -92,3 +92,24 @@ describe('redactLead', () => {
     expect(redactLead(lead, true).estimatedRevenue).toBe(5000)
   })
 })
+
+describe('canChangeRate (A1: a single designated rate editor)', () => {
+  const { canChangeRate } = require('../lib/pricing') as typeof import('../lib/pricing')
+  it('lets any permitted role change a Regular rate when no editor is designated', () => {
+    expect(canChangeRate({ role: 'controller', userId: 'u1', track: 'regular', rateEditorId: null })).toBe(true)
+  })
+  it('limits Regular rates to the designated editor, and admin', () => {
+    const cfg = { track: 'regular', rateEditorId: 'u1' }
+    expect(canChangeRate({ role: 'controller', userId: 'u1', ...cfg })).toBe(true)
+    expect(canChangeRate({ role: 'controller', userId: 'u2', ...cfg })).toBe(false)
+    expect(canChangeRate({ role: 'sales', userId: 'u3', ...cfg })).toBe(false)
+    expect(canChangeRate({ role: 'admin', userId: 'u9', ...cfg })).toBe(true)
+  })
+  it('does not apply to Special and Pest Control costing by the OM', () => {
+    expect(canChangeRate({ role: 'om', userId: 'u5', track: 'special', rateEditorId: 'u1' })).toBe(true)
+    expect(canChangeRate({ role: 'om', userId: 'u5', track: 'petty', rateEditorId: 'u1' })).toBe(true)
+  })
+  it('still requires a role that may edit prices at all', () => {
+    expect(canChangeRate({ role: 'legal', userId: 'u1', track: 'regular', rateEditorId: 'u1' })).toBe(false)
+  })
+})
