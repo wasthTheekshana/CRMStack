@@ -80,6 +80,7 @@ export interface TenantConfig {
   coreFieldVisibility:  CoreFieldVisibility
   branding:             BrandingConfig
   lookupLists:          LookupLists
+  alertConfig?:         { stalledDays: number; agreementDays: number[]; executionDays: number[] }
 }
 
 export async function fetchTenantConfig(): Promise<TenantConfig> {

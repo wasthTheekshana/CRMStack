@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Settings, GitBranch, Package, ListPlus, ListChecks, Palette, BarChart3, Trash2, AlertTriangle } from 'lucide-react'
+import { Settings, Briefcase, GitBranch, Package, ListPlus, ListChecks, Palette, BarChart3, Trash2, AlertTriangle } from 'lucide-react'
 import { toast } from 'sonner'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
@@ -18,6 +18,7 @@ import { ProductSettings } from '@/components/settings/ProductSettings'
 import { LeadFieldSettings } from '@/components/settings/LeadFieldSettings'
 import { BrandingSettings } from '@/components/settings/BrandingSettings'
 import { LookupListSettings } from '@/components/settings/LookupListSettings'
+import { JobSettings } from '@/components/settings/JobSettings'
 import { DashboardWidgetSettings } from '@/components/settings/DashboardWidgetSettings'
 import { apiFetch } from '@/config/api'
 import {
@@ -127,7 +128,7 @@ export function WorkspaceSettings() {
       </div>
 
       <Tabs defaultValue="pipeline">
-        <TabsList className="grid w-full grid-cols-6">
+        <TabsList className="grid w-full grid-cols-7">
           <TabsTrigger value="pipeline" className="flex items-center gap-1.5 text-xs">
             <GitBranch className="h-3.5 w-3.5" /> Pipeline
           </TabsTrigger>
@@ -145,6 +146,9 @@ export function WorkspaceSettings() {
           </TabsTrigger>
           <TabsTrigger value="widgets" className="flex items-center gap-1.5 text-xs">
             <BarChart3 className="h-3.5 w-3.5" /> Widgets
+          </TabsTrigger>
+          <TabsTrigger value="jobs" className="flex items-center gap-1.5 text-xs">
+            <Briefcase className="h-3.5 w-3.5" /> Jobs
           </TabsTrigger>
         </TabsList>
 
@@ -199,6 +203,18 @@ export function WorkspaceSettings() {
                 isSaving={isSaving}
                 onSave={() => save({ customFields, fieldGroups, coreFieldVisibility: coreFieldVis })}
               />
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="jobs">
+          <Card>
+            <CardHeader>
+              <CardTitle>Job Settings</CardTitle>
+              <CardDescription>Alert reminders and the job board stages.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <JobSettings />
             </CardContent>
           </Card>
         </TabsContent>
