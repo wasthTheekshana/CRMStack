@@ -25,7 +25,7 @@ export type JobAction =
 
 export type ActionFacts = { hasBdcAttachment: boolean; priceVersionCount: number }
 export type ActionInput = { role: Role; userId: string; reason?: string; qaNo?: string; quotationSentAt?: string }
-export type NotifyTarget = 'om' | 'controller' | 'approver' | 'sales'
+export type NotifyTarget = 'om' | 'controller' | 'approver' | 'gm' | 'sales'
 
 export type ActionResult =
   | { ok: true; state: JobState; notify: NotifyTarget[] }
@@ -46,8 +46,6 @@ const needReason = (label: string) => (_s: JobState, i: ActionInput) =>
   present(i.reason) ? null : `${label} is required`
 const to = (stage: string, status: string, firstApproverId: string | null = null): JobState =>
   ({ stage, status, firstApproverId })
-
-const REAPPROVAL_STAGES = ['Rate Approval', 'Quotation Dispatch', 'Client Follow-Up']
 
 const RULES: Rule[] = [
   {
@@ -78,17 +76,18 @@ const RULES: Rule[] = [
     to: () => to('Rate Approval', 'Pending Chaminda Approval'), notify: ['approver'],
   },
   {
+    // A3: a fixed order. Chaminda (role approver) first, then the General Manager (role gm).
     action: 'approve', from: [{ stage: 'Rate Approval', status: 'Pending Chaminda Approval' }], roles: ['approver', 'admin'],
-    to: (_s, i) => to('Rate Approval', 'Pending GM Approval', i.userId), notify: ['approver'],
+    to: (_s, i) => to('Rate Approval', 'Pending GM Approval', i.userId), notify: ['gm'],
   },
   {
-    action: 'approve', from: [{ stage: 'Rate Approval', status: 'Pending GM Approval' }], roles: ['approver', 'admin'],
+    action: 'approve', from: [{ stage: 'Rate Approval', status: 'Pending GM Approval' }], roles: ['gm', 'admin'],
     check: (s, i) => (s.firstApproverId && s.firstApproverId === i.userId
       ? 'The final approval must come from a different approver' : null),
     to: () => to('Quotation Dispatch', 'Ready to Send'), notify: ['sales'],
   },
   {
-    action: 'request_revision', from: [{ stage: 'Rate Approval' }], roles: ['approver', 'admin'],
+    action: 'request_revision', from: [{ stage: 'Rate Approval' }], roles: ['approver', 'gm', 'admin'],
     check: needReason('A revision reason'),
     to: () => to('Costing', 'In Progress'), notify: ['controller'],
   },
@@ -107,12 +106,16 @@ const RULES: Rule[] = [
     to: () => to('Lost', 'Lost'), notify: [],
   },
   {
-    // A1/A2: controllers add rates; a rate change after approval forces re-approval.
-    action: 'add_price',
-    from: [{ stage: 'Costing' }, ...REAPPROVAL_STAGES.map((stage) => ({ stage }))],
-    roles: ['controller', 'admin'],
-    to: (s) => (REAPPROVAL_STAGES.includes(s.stage) ? to('Rate Approval', 'Pending Chaminda Approval') : s),
-    notify: (s) => (REAPPROVAL_STAGES.includes(s.stage) ? ['approver'] : []),
+    // A1: the controller prices the job while it is costed or awaiting approval.
+    // Editing a rate that is already pending approval restarts approval at Chaminda.
+    action: 'add_price', from: [{ stage: 'Costing' }, { stage: 'Rate Approval' }], roles: ['controller', 'admin'],
+    to: (s) => (s.stage === 'Rate Approval' ? to('Rate Approval', 'Pending Chaminda Approval') : s),
+    notify: (s) => (s.stage === 'Rate Approval' ? ['approver'] : []),
+  },
+  {
+    // A1/A2: once the quote is out, sales revise the rate and it goes through approval again.
+    action: 'add_price', from: [{ stage: 'Quotation Dispatch' }, { stage: 'Client Follow-Up' }], roles: ['sales', 'admin'],
+    to: () => to('Rate Approval', 'Pending Chaminda Approval'), notify: ['approver'],
   },
 ]
 

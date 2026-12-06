@@ -1,13 +1,28 @@
 /**
  * Who may see a Regular job (assumption A5). Pure.
- * Controllers, approvers and legal work from queues: a job reaches them once
- * it is at Costing or later. Sales see what they own, OMs what is assigned.
+ * Sales see every job (the team covers for each other), OMs the jobs assigned to them.
+ * Controllers, approvers and the GM work from queues, legal from the agreements queue.
+ * findAllLeads in leadModel.ts builds its SQL scope from visibleStages: keep them together.
  */
 import type { Role } from './permissions'
 
 export const QUEUE_STAGES = [
   'Costing', 'Rate Approval', 'Quotation Dispatch', 'Client Follow-Up', 'Awarded', 'Lost',
 ] as const
+
+const CONTROLLER_STAGES = ['Costing', 'Rate Approval', 'Quotation Dispatch', 'Client Follow-Up', 'Awarded'] as const
+const LEGAL_STAGES = ['Awarded'] as const
+
+/** Stages a stage-scoped role can see; null when the role is not scoped by stage. */
+export function visibleStages(role: Role): readonly string[] | null {
+  switch (role) {
+    case 'controller': return [...CONTROLLER_STAGES]
+    case 'approver':
+    case 'gm':         return [...QUEUE_STAGES]
+    case 'legal':      return [...LEGAL_STAGES]
+    default:           return null
+  }
+}
 
 export interface JobAccessInfo {
   ownerId?: string
@@ -18,11 +33,12 @@ export interface JobAccessInfo {
 export function canSeeJob(role: Role, userId: string, job: JobAccessInfo): boolean {
   switch (role) {
     case 'admin':      return true
-    case 'sales':      return !!job.ownerId && job.ownerId === userId
+    case 'sales':      return true
     case 'om':         return !!job.omId && job.omId === userId
     case 'controller':
     case 'approver':
-    case 'legal':      return (QUEUE_STAGES as readonly string[]).includes(job.stage)
+    case 'gm':
+    case 'legal':      return visibleStages(role)!.includes(job.stage)
     default:           return false
   }
 }

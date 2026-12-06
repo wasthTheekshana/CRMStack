@@ -7,16 +7,20 @@ import type { Role } from './permissions'
 
 export const MAX_PRICE_VERSIONS = 10
 
-/** A1: controllers (and admin) add rates. */
+/**
+ * A1 (ruling): the controller prices the job while it is being costed; sales revise the
+ * rate once the quote is out. This is the coarse role gate; the workflow's add_price
+ * rules decide which stages each role may act at.
+ */
 export function canEditPrice(role: Role): boolean {
-  return role === 'controller' || role === 'admin'
+  return role === 'controller' || role === 'sales' || role === 'admin'
 }
 
 const SALES_VISIBLE_STAGES = ['Quotation Dispatch', 'Client Follow-Up', 'Awarded', 'Lost']
 
-/** A4: admin/controller/approver always; sales once the quote can go out; om and legal never. */
+/** A4: admin/controller/approver/gm always; sales once the quote can go out; om and legal never. */
 export function canViewPrice(role: Role, stage: string): boolean {
-  if (role === 'admin' || role === 'controller' || role === 'approver') return true
+  if (role === 'admin' || role === 'controller' || role === 'approver' || role === 'gm') return true
   if (role === 'sales') return SALES_VISIBLE_STAGES.includes(stage)
   return false
 }

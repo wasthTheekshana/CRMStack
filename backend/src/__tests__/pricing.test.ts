@@ -4,15 +4,15 @@ import { ROLES } from '../lib/permissions'
 const REASONS = ['rev_customer_request', 'rev_wage_increase']
 
 describe('canEditPrice', () => {
-  it('only controller and admin may add rates', () => {
+  it('only controller, sales and admin may add rates (the workflow decides the stage)', () => {
     const allowed = ROLES.filter((r) => canEditPrice(r))
-    expect(allowed.sort()).toEqual(['admin', 'controller'])
+    expect(allowed.sort()).toEqual(['admin', 'controller', 'sales'])
   })
 })
 
 describe('canViewPrice', () => {
   it('admin, controller and approver always see price', () => {
-    for (const role of ['admin', 'controller', 'approver'] as const) {
+    for (const role of ['admin', 'controller', 'approver', 'gm'] as const) {
       for (const stage of ['Site Survey', 'Costing', 'Rate Approval', 'Awarded']) {
         expect(canViewPrice(role, stage)).toBe(true)
       }

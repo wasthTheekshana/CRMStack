@@ -2,7 +2,7 @@ import { REGULAR_STAGES, regularStageConfig, lockedFieldChange, allowedActionsFo
 
 describe('allowedActionsFor', () => {
   it('sales at Quotation Dispatch may only send the quotation', () => {
-    expect(allowedActionsFor(st('Quotation Dispatch', 'Ready to Send'), 'sales', 'u1')).toEqual(['send_quotation'])
+    expect(allowedActionsFor(st('Quotation Dispatch', 'Ready to Send'), 'sales', 'u1')).toEqual(['send_quotation', 'add_price'])
   })
   it('om at Site Survey may only schedule the visit', () => {
     expect(allowedActionsFor(st('Site Survey', 'Pending BDC'), 'om', 'u1')).toEqual(['schedule_site_visit'])
@@ -13,12 +13,16 @@ describe('allowedActionsFor', () => {
   it('controller at Pending Costing may start costing or add a price', () => {
     expect(allowedActionsFor(st('Costing', 'Pending Costing'), 'controller', 'u1')).toEqual(['start_costing', 'add_price'])
   })
-  it('the first approver may only request a revision at the GM step', () => {
-    expect(allowedActionsFor(st('Rate Approval', 'Pending GM Approval', 'a1'), 'approver', 'a1')).toEqual(['request_revision'])
-  })
-  it('a different approver may approve or request a revision at the GM step', () => {
-    expect(allowedActionsFor(st('Rate Approval', 'Pending GM Approval', 'a1'), 'approver', 'a2'))
+  it('Chaminda may approve at his step; the GM cannot approve early but may send it back', () => {
+    expect(allowedActionsFor(st('Rate Approval', 'Pending Chaminda Approval'), 'approver', 'a1'))
       .toEqual(['approve', 'request_revision'])
+    expect(allowedActionsFor(st('Rate Approval', 'Pending Chaminda Approval'), 'gm', 'g1')).toEqual(['request_revision'])
+  })
+  it('only the GM approves at the GM step; Chaminda may still request a revision', () => {
+    expect(allowedActionsFor(st('Rate Approval', 'Pending GM Approval', 'a1'), 'gm', 'g1'))
+      .toEqual(['approve', 'request_revision'])
+    expect(allowedActionsFor(st('Rate Approval', 'Pending GM Approval', 'a1'), 'approver', 'a1'))
+      .toEqual(['request_revision'])
   })
   it('admin at Client Follow-Up may award or lose', () => {
     expect(allowedActionsFor(st('Client Follow-Up', 'Awaiting Confirmation'), 'admin', 'u1'))
@@ -136,15 +140,15 @@ describe('applyAction — happy path', () => {
   it('first approve records the approver', () => {
     const r = ok(st('Rate Approval', 'Pending Chaminda Approval'), 'approve', inp('approver', { userId: 'a1' }))
     expect(r.state).toEqual({ stage: 'Rate Approval', status: 'Pending GM Approval', firstApproverId: 'a1' })
-    expect(r.notify).toEqual(['approver'])
+    expect(r.notify).toEqual(['gm'])
   })
-  it('second approve by a different approver releases to sales', () => {
-    const r = ok(st('Rate Approval', 'Pending GM Approval', 'a1'), 'approve', inp('approver', { userId: 'a2' }))
+  it('the GM approval releases to sales', () => {
+    const r = ok(st('Rate Approval', 'Pending GM Approval', 'a1'), 'approve', inp('gm', { userId: 'g1' }))
     expect(r.state).toMatchObject({ stage: 'Quotation Dispatch', status: 'Ready to Send' })
     expect(r.notify).toEqual(['sales'])
   })
   it('request_revision returns to costing and clears approver', () => {
-    const r = ok(st('Rate Approval', 'Pending GM Approval', 'a1'), 'request_revision', inp('approver', { reason: 'Too low' }))
+    const r = ok(st('Rate Approval', 'Pending GM Approval', 'a1'), 'request_revision', inp('gm', { reason: 'Too low' }))
     expect(r.state).toEqual({ stage: 'Costing', status: 'In Progress', firstApproverId: null })
     expect(r.notify).toEqual(['controller'])
   })
@@ -172,20 +176,33 @@ describe('applyAction — add_price', () => {
     expect(r.state).toEqual(s)
     expect(r.notify).toEqual([])
   })
-  it('after dispatch resets to first approval and clears approver', () => {
-    const r = ok(st('Quotation Dispatch', 'Ready to Send', 'a1'), 'add_price', inp('controller'))
+  it('sales revising after dispatch resets to first approval and clears approver', () => {
+    const r = ok(st('Quotation Dispatch', 'Ready to Send', 'a1'), 'add_price', inp('sales'))
     expect(r.state).toEqual({ stage: 'Rate Approval', status: 'Pending Chaminda Approval', firstApproverId: null })
     expect(r.notify).toEqual(['approver'])
   })
   it('at Client Follow-Up also forces re-approval', () => {
-    expect(ok(st('Client Follow-Up', 'Awaiting Confirmation'), 'add_price', inp('controller')).state.status)
+    expect(ok(st('Client Follow-Up', 'Awaiting Confirmation'), 'add_price', inp('sales')).state.status)
       .toBe('Pending Chaminda Approval')
+  })
+  it('controller may revise while the rate is pending approval (resets to Chaminda)', () => {
+    expect(ok(st('Rate Approval', 'Pending GM Approval', 'a1'), 'add_price', inp('controller')).state)
+      .toEqual({ stage: 'Rate Approval', status: 'Pending Chaminda Approval', firstApproverId: null })
   })
   it.each([['Awarded'], ['Lost'], ['Rejected'], ['Inquiry Received'], ['Site Survey']])('refused at %s', (stage) => {
     err(st(stage, 'x'), 'add_price', inp('controller'))
+    err(st(stage, 'x'), 'add_price', inp('sales'))
   })
-  it('refused for sales', () => {
+  it('sales cannot price during costing; the controller cannot revise after dispatch', () => {
     err(st('Costing', 'In Progress'), 'add_price', inp('sales'))
+    err(st('Quotation Dispatch', 'Ready to Send'), 'add_price', inp('controller'))
+    err(st('Client Follow-Up', 'Awaiting Confirmation'), 'add_price', inp('controller'))
+  })
+  it('gm, approver, om and legal never add a price', () => {
+    for (const role of ['gm', 'approver', 'om', 'legal'] as const) {
+      err(st('Costing', 'In Progress'), 'add_price', inp(role))
+      err(st('Quotation Dispatch', 'Ready to Send'), 'add_price', inp(role))
+    }
   })
 })
 
@@ -208,8 +225,9 @@ describe('applyAction — refusals', () => {
     err(st('Costing', 'In Progress'), 'complete_costing', inp('controller'))
     err(st('Costing', 'In Progress'), 'complete_costing', inp('controller', { qaNo: 'Q' }), facts({ priceVersionCount: 0 }))
   })
-  it('same approver cannot approve twice', () => {
-    expect(err(st('Rate Approval', 'Pending GM Approval', 'a1'), 'approve', inp('approver', { userId: 'a1' }))).toMatch(/different/i)
+  it('Chaminda cannot give the GM approval, and an admin cannot approve both steps', () => {
+    err(st('Rate Approval', 'Pending GM Approval', 'a1'), 'approve', inp('approver', { userId: 'a1' }))
+    expect(err(st('Rate Approval', 'Pending GM Approval', 'adm'), 'approve', inp('admin', { userId: 'adm' }))).toMatch(/different/i)
   })
   it('request_revision needs a reason', () => {
     err(st('Rate Approval', 'Pending Chaminda Approval'), 'request_revision', inp('approver'))

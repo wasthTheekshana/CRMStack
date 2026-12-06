@@ -1,6 +1,6 @@
 import { query } from '../config/db';
 import type { Role } from '../lib/permissions';
-import { QUEUE_STAGES } from '../lib/jobVisibility';
+import { visibleStages } from '../lib/jobVisibility';
 
 // ─── Row → Client mapper ──────────────────────────────────────────────────────
 export const mapLead = (row: Record<string, unknown>) => ({
@@ -41,11 +41,11 @@ export async function findAllLeads(userId: string, tenantId: string, role: Role)
   if (role !== 'admin') {
     params.push(userId)
     if (role === 'sales') {
-      scope = ' AND l.owner_id = $2'
+      scope = ' AND (j.lead_id IS NOT NULL OR l.owner_id = $2)'
     } else if (role === 'om') {
       scope = ' AND ((j.lead_id IS NULL AND l.owner_id = $2) OR j.om_id = $2)'
     } else {
-      params.push([...QUEUE_STAGES])
+      params.push([...(visibleStages(role) ?? [])])
       scope = ' AND ((j.lead_id IS NULL AND l.owner_id = $2) OR j.stage = ANY($3::text[]))'
     }
   }

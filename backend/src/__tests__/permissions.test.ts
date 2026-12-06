@@ -11,7 +11,7 @@ import {
 describe('permissions', () => {
   describe('isRole', () => {
     it('accepts the six AES roles', () => {
-      for (const r of ['admin', 'sales', 'controller', 'approver', 'om', 'legal']) {
+      for (const r of ['admin', 'sales', 'controller', 'approver', 'gm', 'om', 'legal']) {
         expect(isRole(r)).toBe(true)
       }
     })
@@ -26,7 +26,7 @@ describe('permissions', () => {
   describe('seesAllRecords', () => {
     it('is true only for admin', () => {
       expect(seesAllRecords('admin')).toBe(true)
-      for (const r of ['sales', 'controller', 'approver', 'om', 'legal'] as const) {
+      for (const r of ['sales', 'controller', 'approver', 'gm', 'om', 'legal'] as const) {
         expect(seesAllRecords(r)).toBe(false)
       }
     })

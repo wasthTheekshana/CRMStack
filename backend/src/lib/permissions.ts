@@ -4,14 +4,15 @@
  * by middleware, controllers and (mirrored in) the frontend.
  */
 
-export const ROLES = ['admin', 'sales', 'controller', 'approver', 'om', 'legal'] as const
+export const ROLES = ['admin', 'sales', 'controller', 'approver', 'gm', 'om', 'legal'] as const
 export type Role = typeof ROLES[number]
 
 export const ROLE_LABELS: Record<Role, string> = {
   admin:      'System Admin',
   sales:      'Marketing / Sales',
   controller: 'Controllers',
-  approver:   'Approvers',
+  approver:   'Approver (Chaminda)',
+  gm:         'General Manager',
   om:         'Operation Manager',
   legal:      'Legal',
 }
@@ -36,10 +37,10 @@ export function seesAllRecords(role: Role): boolean {
 }
 
 const VIEW: Record<AttachmentCategory, readonly Role[]> = {
-  bdc:          ['admin', 'sales', 'controller', 'approver', 'om'],
-  costing:      ['admin', 'controller', 'approver'],
-  client_email: ['admin', 'sales', 'controller', 'approver'],
-  other:        ['admin', 'sales', 'controller', 'approver'],
+  bdc:          ['admin', 'sales', 'controller', 'approver', 'gm', 'om'],
+  costing:      ['admin', 'controller', 'approver', 'gm'],
+  client_email: ['admin', 'sales', 'controller', 'approver', 'gm'],
+  other:        ['admin', 'sales', 'controller', 'approver', 'gm'],
 }
 
 const UPLOAD: Record<AttachmentCategory, readonly Role[]> = {
