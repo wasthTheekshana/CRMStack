@@ -16,9 +16,15 @@ type ListKey = keyof LookupLists
 
 const SECTIONS: { key: ListKey; title: string; description: string; addLabel: string }[] = [
   {
+    key: 'regularInquirySources',
+    title: 'Inquiry sources: Regular jobs',
+    description: 'Channels offered on the Regular job inquiry form.',
+    addLabel: 'Add source',
+  },
+  {
     key: 'inquirySources',
-    title: 'Inquiry sources',
-    description: 'Channels an inquiry can come from. Shown in the inquiry form.',
+    title: 'Inquiry sources: Special and Pest Control jobs',
+    description: 'Channels offered on the Special and Pest Control inquiry forms.',
     addLabel: 'Add source',
   },
   {

@@ -48,7 +48,7 @@ export function WorkspaceSettings() {
   const [coreFieldVis,  setCoreFieldVis]  = useState<CoreFieldVisibility>({})
   const [branding,      setBranding]      = useState<BrandingConfig>({})
   const [dashboardWidgets, setDashboardWidgets] = useState<DashboardWidget[]>([])
-  const [lookupLists,   setLookupLists]   = useState<LookupLists>({ inquirySources: [], revisionReasons: [] })
+  const [lookupLists,   setLookupLists]   = useState<LookupLists>({ inquirySources: [], regularInquirySources: [], revisionReasons: [] })
   const [lookupError,   setLookupError]   = useState<string | null>(null)
 
   // Initialise local state from loaded config
@@ -61,7 +61,7 @@ export function WorkspaceSettings() {
       setCoreFieldVis(config.coreFieldVisibility)
       setBranding(config.branding)
       setDashboardWidgets(config.dashboardWidgets ?? [])
-      setLookupLists(config.lookupLists ?? { inquirySources: [], revisionReasons: [] })
+      setLookupLists(config.lookupLists ?? { inquirySources: [], regularInquirySources: [], revisionReasons: [] })
     }
   }, [config])
 

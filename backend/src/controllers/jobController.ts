@@ -15,6 +15,7 @@ import { canSeeJob } from '../lib/jobVisibility';
 import { canViewPrice } from '../lib/pricing';
 import { upsertConfig } from '../models/tenantConfigModel';
 import { validateExtraValues, DEFAULT_JOB_FORMS, FormTrack } from '../lib/jobForms';
+import { sourcesFor, DEFAULT_LOOKUP_LISTS } from '../lib/lookupLists';
 import { canChangeRate } from '../lib/pricing';
 import { countAttachmentsByCategory } from '../models/attachmentModel';
 import { countVersions } from '../models/priceModel';
@@ -209,15 +210,16 @@ async function createJob(req: Request, res: Response, track: Track) {
       return;
     }
     const input = parsed.value;
-    const extra = validateExtraValues(form.extra, (req.body as { extra?: unknown } | null)?.extra);
+    const sources = sourcesFor(config?.lookupLists ?? DEFAULT_LOOKUP_LISTS, track);
+    if (!sources.some((s) => s.id === input.inquirySourceId)) {
+      res.status(400).json({ error: `Choose an inquiry source from the ${intake.label} list` });
+      return;
+    }
+    const extra =validateExtraValues(form.extra, (req.body as { extra?: unknown } | null)?.extra);
     if (!extra.ok) {
       res.status(400).json({ error: extra.error });
       return;
     }
-    // Q1 (ruling): an Ongoing Site job skips the site visit and BDC and goes straight to costing.
-    const ongoing = track === 'regular' && input.jobType === 'Ongoing Site';
-    const start = ongoing ? { stage: 'Costing', status: 'Pending Costing' } : { stage: intake.stage, status: intake.status };
-
     const om = await findActiveUserWithRole(input.omId, tenantId, 'om');
     if (!om) {
       res.status(400).json({ error: 'omId must be an active Operation Manager in this workspace' });
@@ -239,7 +241,7 @@ async function createJob(req: Request, res: Response, track: Track) {
 
     const result = await insertJobWithLead({
       tenantId, ownerId: userId, ownerEmail: email, companyId, input,
-      track, stage: start.stage, status: start.status, customFields: extra.value,
+      track, stage: intake.stage, status: intake.status, customFields: extra.value,
       leadLimit: (await findTenantById(tenantId))?.leadLimit ?? null,
     });
     if ('limitReached' in result) {
@@ -260,21 +262,9 @@ async function createJob(req: Request, res: Response, track: Track) {
       title: `New ${intake.label} inquiry ${jobRef(track, result.serialNo)}`,
       body: track !== 'regular'
         ? `${input.companyName} (${input.division}) — enter the costing for this ${intake.label} job.`
-        : ongoing
-          ? `${input.companyName} (${input.division}) — ongoing site, no site visit needed. Controllers will cost it.`
-          : `${input.companyName} (${input.division}) — schedule the site inspection and prepare the BDC.`,
+        : `${input.companyName} (${input.division}) — schedule the site inspection and prepare the BDC.`,
       link: `/?lead=${result.leadId}`,
     });
-    if (ongoing) {
-      for (const id of await findActiveUserIdsByRole(tenantId, 'controller')) {
-        void notifySafe({
-          tenantId, userId: id, type: 'job_stage',
-          title: `Ongoing Site job ${jobRef(track, result.serialNo)} is ready for costing`,
-          body: `${input.companyName} (${input.division}) needs a price.`,
-          link: `/?lead=${result.leadId}`,
-        });
-      }
-    }
     res.status(201).json({ ...result, ref: jobRef(track, result.serialNo) });
   } catch (err) {
     console.error(err);

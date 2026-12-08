@@ -6,11 +6,17 @@
 export interface LookupItem { id: string; name: string }
 
 export interface LookupLists {
+  /** Special and Pest Control jobs. */
   inquirySources:  LookupItem[];
+  regularInquirySources: LookupItem[];
   revisionReasons: LookupItem[];
 }
 
-const LIST_KEYS = ['inquirySources', 'revisionReasons'] as const;
+const LIST_KEYS = ['inquirySources', 'regularInquirySources', 'revisionReasons'] as const;
+
+/** AES keeps a separate source list for Regular jobs; Pest Control follows Special. */
+export const sourcesFor = (lists: LookupLists, track: 'regular' | 'special' | 'petty'): LookupItem[] =>
+  track === 'regular' ? lists.regularInquirySources : lists.inquirySources;
 const MAX_ITEMS = 50;
 const MAX_ID    = 50;
 const MAX_NAME  = 100;
@@ -28,6 +34,19 @@ export const DEFAULT_LOOKUP_LISTS: LookupLists = {
     { id: 'src_fmi',            name: 'FMI' },
     { id: 'src_kapruka',        name: 'Kapruka' },
     { id: 'src_invoicing_only', name: 'Invoicing only' },
+  ],
+  regularInquirySources: [
+    { id: 'src_personal',         name: 'Personal Contact' },
+    { id: 'src_direct_call',      name: 'Direct Call' },
+    { id: 'src_email',            name: 'Email' },
+    { id: 'src_facebook',         name: 'Facebook' },
+    { id: 'src_instagram',        name: 'Instagram' },
+    { id: 'src_bni',              name: 'BNI' },
+    { id: 'src_messenger',        name: 'Messenger' },
+    { id: 'src_office',           name: 'Office' },
+    { id: 'src_tender',           name: 'Tender' },
+    { id: 'src_customer_inquiry', name: 'Customer Inquiry' },
+    { id: 'src_fmi',              name: 'FMI' },
   ],
   revisionReasons: [
     { id: 'rev_customer_request',    name: 'Customer Request / Negotiation' },

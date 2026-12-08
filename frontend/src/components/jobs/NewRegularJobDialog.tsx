@@ -57,7 +57,7 @@ export function NewRegularJobDialog({ open, onClose, onCreated, track = 'regular
     listOperationManagers().then(setOms).catch(() => setOms([]))
   }, [open])
 
-  const sources = config?.lookupLists?.inquirySources ?? []
+  const sources = (special ? config?.lookupLists?.inquirySources : config?.lookupLists?.regularInquirySources) ?? []
   // The admin can hide optional built-in fields and add their own for each job type (Workspace Settings, Jobs tab).
   const formCfg = config?.jobForms?.[track]
   const hidden = formCfg?.hidden ?? []
@@ -80,7 +80,7 @@ export function NewRegularJobDialog({ open, onClose, onCreated, track = 'regular
       }
       const { leadId, serialNo } = special
         ? await createSpecialJob({ ...form, ...extras, extra }, track === 'petty' ? 'petty' : 'special')
-        : await createRegularJob({ ...form, ...(shown('jobType') ? { jobType } : {}), extra })
+        : await createRegularJob({ ...form, company: extras.company, ...(shown('jobType') ? { jobType } : {}), extra })
       toast.success(`${trackLabel} inquiry ${track === 'petty' ? 'P' : special ? 'S' : 'R'}-${serialNo} logged`)
       onCreated(leadId, serialNo)
       onClose()
@@ -101,8 +101,18 @@ export function NewRegularJobDialog({ open, onClose, onCreated, track = 'regular
     </div>
   )
 
+  const companySelect = shown('company') && (
+    <div className="space-y-1.5">
+      <Label>Company</Label>
+      <Select value={extras.company ?? 'AES'} onValueChange={(v) => setExtras((x) => ({ ...x, company: v }))}>
+        <SelectTrigger><SelectValue /></SelectTrigger>
+        <SelectContent>{COMPANIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
+      </Select>
+    </div>
+  )
+
   return (
-    <Dialog open={open} onOpenChange={(o) => { if (!o && !saving) onClose() }}>
+    <Dialog open={open}onOpenChange={(o) => { if (!o && !saving) onClose() }}>
       <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>New {trackLabel} Job</DialogTitle>
@@ -150,15 +160,17 @@ export function NewRegularJobDialog({ open, onClose, onCreated, track = 'regular
 
           {text('solution')}
 
-          {!special && shown('jobType') && (
-            <div className="space-y-1.5">
-              <Label>Type of job</Label>
-              <Select value={jobType} onValueChange={setJobType}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>{JOB_TYPES.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
-              </Select>
-              {jobType === 'Ongoing Site' && (
-                <p className="text-xs text-muted-foreground">An ongoing site skips the site visit and BDC and goes straight to costing.</p>
+          {!special && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {companySelect}
+              {shown('jobType') && (
+                <div className="space-y-1.5">
+                  <Label>Type of job</Label>
+                  <Select value={jobType} onValueChange={setJobType}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>{JOB_TYPES.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
+                  </Select>
+                </div>
               )}
             </div>
           )}
@@ -167,13 +179,7 @@ export function NewRegularJobDialog({ open, onClose, onCreated, track = 'regular
             <div className="space-y-3 rounded-md border p-3">
               <p className="text-xs text-muted-foreground">Optional details from the job sheet</p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {shown('company') && <div className="space-y-1.5">
-                  <Label>Company</Label>
-                  <Select value={extras.company ?? 'AES'} onValueChange={(v) => setExtras((x) => ({ ...x, company: v }))}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>{COMPANIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
-                  </Select>
-                </div>}
+                {companySelect}
                 {shown('customerType') && <div className="space-y-1.5">
                   <Label>Customer</Label>
                   <Select value={extras.customerType ?? ''} onValueChange={(v) => setExtras((x) => ({ ...x, customerType: v }))}>

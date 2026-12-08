@@ -19,7 +19,7 @@ export type JobForms = Record<FormTrack, TrackForm>
 const SPECIAL_OPTIONAL = ['company', 'customerType', 'inspectedBy', 'quotationPreparedBy', 'promotedBy', 'advanceChequeAmount']
 /** Built-in fields that may be hidden. Everything else on the form is required for the workflow. */
 export const HIDEABLE: Record<FormTrack, string[]> = {
-  regular: ['jobType'],
+  regular: ['jobType', 'company'],
   special: SPECIAL_OPTIONAL,
   petty: SPECIAL_OPTIONAL,
 }

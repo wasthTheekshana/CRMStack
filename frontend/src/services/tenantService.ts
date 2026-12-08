@@ -65,7 +65,9 @@ export interface LookupItem {
 }
 
 export interface LookupLists {
+  /** Special and Pest Control jobs. */
   inquirySources:  LookupItem[]
+  regularInquirySources: LookupItem[]
   revisionReasons: LookupItem[]
 }
 

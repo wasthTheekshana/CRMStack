@@ -20,7 +20,7 @@ const SPECIAL_OPTIONAL = [
 ] as const
 /** Built-in fields the admin may switch off. Everything else is needed by the workflow. */
 const HIDEABLE: Record<Track, readonly (readonly [string, string])[]> = {
-  regular: [['jobType', 'Type of job (New / Ongoing site)']],
+  regular: [['company', 'Company (AES / ABL)'], ['jobType', 'Type of job (New / Ongoing site)']],
   special: SPECIAL_OPTIONAL,
   petty: SPECIAL_OPTIONAL,
 }

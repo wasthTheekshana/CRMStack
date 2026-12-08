@@ -12,15 +12,16 @@ export interface NewJobInput {
   omId:            string
   inquirySourceId: string
   solution:        string
-  // Special track only (scope document 5.4). Absent on Regular jobs.
+  /** AES or ABL, on every job type. */
   company?:             string
-  customerType?:        string
+  // Special and Pest Control only (scope document 5.4). Absent on Regular jobs.
+  customerType?:       string
   inspectedBy?:         string
   quotationPreparedBy?: string
   promotedBy?:          string
   advanceChequeAmount?: number
-  // Regular jobs: an Ongoing Site job skips the site visit and BDC (Q1).
-  jobType?:             string
+  // Regular jobs: recorded only; both types follow every stage (AES answer to Q1).
+  jobType?:            string
 }
 
 export const COMPANIES = ['AES', 'ABL'] as const
@@ -61,11 +62,17 @@ export function validateNewJob(
   }
   const jobType = hidden.includes('jobType') || !jobTypeRaw ? 'New Site' : jobTypeRaw
 
+  const companyRaw = (typeof src.company === 'string' && src.company.trim()) || 'AES'
+  if (!(COMPANIES as readonly string[]).includes(companyRaw)) {
+    return { ok: false, error: `company must be one of: ${COMPANIES.join(', ')}` }
+  }
+  const company = hidden.includes('company') ? 'AES' : companyRaw
+
   const companyId = typeof src.companyId === 'string' && src.companyId.trim() ? src.companyId.trim() : undefined
-  return { ok: true, value: { ...(out as unknown as NewJobInput), jobType, ...(companyId ? { companyId } : {}) } }
+  return { ok: true, value: { ...(out as unknown as NewJobInput), jobType, company, ...(companyId ? { companyId } : {}) } }
 }
 
-/** Special intake: the common fields plus the optional Special-only columns. Company defaults to AES. */
+/** Special intake: the common fields plus the optional Special-only columns. */
 export function validateNewSpecialJob(
   body: unknown,
   hidden: string[] = [],
@@ -78,10 +85,6 @@ export function validateNewSpecialJob(
     return v ? v : undefined
   }
 
-  const company = text('company') ?? 'AES'
-  if (!(COMPANIES as readonly string[]).includes(company)) {
-    return { ok: false, error: `company must be one of: ${COMPANIES.join(', ')}` }
-  }
   const customerType = text('customerType')
   if (customerType && !(CUSTOMER_TYPES as readonly string[]).includes(customerType)) {
     return { ok: false, error: `customerType must be one of: ${CUSTOMER_TYPES.join(', ')}` }
@@ -105,7 +108,7 @@ export function validateNewSpecialJob(
   return {
     ok: true,
     value: {
-      ...common.value, company: kept('company') ? company : 'AES',
+      ...common.value,
       ...(customerType && kept('customerType') ? { customerType } : {}),
       ...picked,
       ...(advanceChequeAmount !== undefined && kept('advanceChequeAmount') ? { advanceChequeAmount } : {}),

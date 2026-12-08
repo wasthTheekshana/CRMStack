@@ -137,7 +137,7 @@ describe('request-time trial expiry', () => {
 describe('job intake', () => {
   const body = {
     companyName: 'ACME', companyId: 'c1', contactName: 'A', contactEmail: 'a@b.lk', contactPhone: '1',
-    division: 'Janitorial', omId: 'om1', inquirySourceId: 's', solution: 'x',
+    division: 'Janitorial', omId: 'om1', inquirySourceId: 'src_office', solution: 'x',
   }
 
   beforeEach(() => {
