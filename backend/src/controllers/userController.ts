@@ -146,17 +146,20 @@ export async function updateUserHandler(req: Request, res: Response) {
   // Changing your own password requires proof of the current one, so a hijacked or unattended
   // session cannot silently take over the account. (An admin resetting someone else's password
   // is a separate, intentional admin action and does not need the target's current password.)
-  if (password && req.params.id === req.user!.userId) {
-    if (typeof currentPassword !== 'string' || !currentPassword) {
-      res.status(400).json({ error: 'Current password is required to change your password' });
-      return;
-    }
+  if (password) {
     try {
-      const own = await query('SELECT password_hash FROM users WHERE id = $1 AND tenant_id = $2', [req.user!.userId, req.user!.tenantId]);
-      const currentOk = own.rows[0] ? await bcrypt.compare(currentPassword, own.rows[0].password_hash as string) : false;
-      if (!currentOk) {
-        res.status(401).json({ error: 'Current password is incorrect' });
-        return;
+      // Compare the id the database returns, never the URL text: Postgres accepts the same UUID in
+      // upper case or without hyphens, which would slip past a string comparison.
+      const target = (await query('SELECT id, password_hash FROM users WHERE id = $1 AND tenant_id = $2', [req.params.id, req.user!.tenantId])).rows[0];
+      if (target?.id === req.user!.userId) {
+        if (typeof currentPassword !== 'string' || !currentPassword) {
+          res.status(400).json({ error: 'Current password is required to change your password' });
+          return;
+        }
+        if (!(await bcrypt.compare(currentPassword, target.password_hash as string))) {
+          res.status(401).json({ error: 'Current password is incorrect' });
+          return;
+        }
       }
     } catch (err) {
       console.error(err);

@@ -101,15 +101,17 @@ describe('sales target owner', () => {
 })
 
 describe('changing your own password', () => {
-  it('needs the current password', async () => {
+  // The database matches a UUID whatever its spelling, so "ME" in the URL is the same user as "me".
+  it.each(['me', 'ME'])('needs the current password when the URL id is %s', async (id) => {
+    mocked(query).mockResolvedValue({ rows: [{ id: 'me', password_hash: 'x' }] })
     const r = res()
-    await updateUserHandler(req('sales', { password: 'newpassword1' }, { id: 'me' }), r)
+    await updateUserHandler(req('admin', { password: 'newpassword1' }, { id }), r)
     expect(r.status).toHaveBeenCalledWith(400)
     expect(r.json).toHaveBeenCalledWith({ error: 'Current password is required to change your password' })
   })
 
   it('refuses a wrong current password', async () => {
-    mocked(query).mockResolvedValue({ rows: [{ password_hash: await bcrypt.hash('right-one', 4) }] })
+    mocked(query).mockResolvedValue({ rows: [{ id: 'me', password_hash: await bcrypt.hash('right-one', 4) }] })
     const r = res()
     await updateUserHandler(req('sales', { password: 'newpassword1', currentPassword: 'wrong-one' }, { id: 'me' }), r)
     expect(r.status).toHaveBeenCalledWith(401)
