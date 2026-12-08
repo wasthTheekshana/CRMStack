@@ -298,8 +298,9 @@ export function LeadsPage() {
   const confirmBulkDelete = async () => {
     setShowDeleteConfirm(false)
     try {
-      await bulkDelete(Array.from(selectedIds))
-      toast.success(`${selectedIds.size} lead${selectedIds.size !== 1 ? 's' : ''} deleted`)
+      const { deleted, skippedJobs } = await bulkDelete(Array.from(selectedIds))
+      toast.success(`${deleted} lead${deleted !== 1 ? 's' : ''} deleted`)
+      if (skippedJobs) toast.info(`${skippedJobs} job${skippedJobs !== 1 ? 's were' : ' was'} kept. Open a job to make it inactive.`)
       clearSelection()
     } catch {
       toast.error('Bulk delete failed')
@@ -886,7 +887,7 @@ export function LeadsPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete {selectedIds.size} lead{selectedIds.size !== 1 ? 's' : ''}?</AlertDialogTitle>
             <AlertDialogDescription>
-              This will move the selected leads to trash. This action cannot be undone.
+              This will move the selected leads to trash. Jobs are skipped: open a job to make it inactive.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

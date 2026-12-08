@@ -50,6 +50,9 @@ export interface Lead {
   customFields?: Record<string, unknown>
   /** Set when the lead is a job (Regular pipeline); its stage is driven by the workflow, not by drag-and-drop. */
   jobStage?: string | null
+  jobTrack?: string | null
+  jobSerialNo?: number | null
+  inactiveReason?: string | null
   position?: number
   isDeleted?: boolean
   deletedAt?: ISODateString

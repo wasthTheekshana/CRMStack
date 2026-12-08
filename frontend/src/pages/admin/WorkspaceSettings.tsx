@@ -286,7 +286,7 @@ export function WorkspaceSettings() {
           <div className="flex items-center justify-between py-2">
             <div>
               <p className="text-sm font-medium">Delete All Leads</p>
-              <p className="text-xs text-muted-foreground">Permanently removes every lead in this workspace. This cannot be undone.</p>
+              <p className="text-xs text-muted-foreground">Permanently removes every lead that is not a job. Jobs are always kept. This cannot be undone.</p>
             </div>
             <Button
               variant="destructive"
@@ -307,7 +307,7 @@ export function WorkspaceSettings() {
               <AlertTriangle className="h-5 w-5" /> Delete All Leads
             </DialogTitle>
             <DialogDescription>
-              This will permanently delete <strong>every lead</strong> in this workspace, including deleted ones. There is no undo.
+              This will permanently delete <strong>every lead that is not a job</strong>, including deleted ones. Jobs are always kept. There is no undo.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3 py-2">

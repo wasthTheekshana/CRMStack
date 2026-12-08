@@ -132,7 +132,7 @@ export function Sidebar({ collapsed, onToggle, isMobile, onCloseMobile }: Sideba
     {
       to: '/deleted-leads',
       icon: <Trash2 className="h-5 w-5 flex-shrink-0" />,
-      label: 'Deleted Leads',
+      label: 'Deleted & Inactive',
     },
   ]
 

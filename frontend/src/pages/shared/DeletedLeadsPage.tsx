@@ -3,7 +3,9 @@ import { Loader2, Trash2, Building2, Calendar } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Lead } from '@/types'
-import { getDeletedLeads } from '@/lib/api/collections'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { getDeletedLeads, restoreLead } from '@/lib/api/collections'
 import { formatCurrency } from '@/lib/utils/formatters'
 import { useAuthStore, useIsAdmin } from '@/store/authStore'
 import { useStageColor } from '@/store/tenantStore'
@@ -42,6 +44,21 @@ export function DeletedLeadsPage() {
     if (user) fetchDeleted()
   }, [user, isAdmin])
 
+  const [busyId, setBusyId] = useState<string | null>(null)
+
+  const activate = async (lead: Lead) => {
+    setBusyId(lead.id)
+    try {
+      await restoreLead(lead.id)
+      setDeletedLeads((prev) => prev.filter((l) => l.id !== lead.id))
+      toast.success(lead.jobStage ? 'Job is active again' : 'Lead restored')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not activate')
+    } finally {
+      setBusyId(null)
+    }
+  }
+
   if (isLoading) {
     return (
       <div className="flex items-center justify-center h-64">
@@ -55,12 +72,12 @@ export function DeletedLeadsPage() {
       <div>
         <h1 className="text-xl md:text-2xl font-bold flex items-center gap-2">
           <Trash2 className="h-6 w-6 text-muted-foreground" />
-          Deleted Leads
+          Deleted &amp; Inactive
         </h1>
         <p className="text-sm text-muted-foreground">
           {isAdmin
-            ? 'All deleted leads across all sales representatives'
-            : 'Leads you have deleted'}
+            ? 'Deleted leads and inactive jobs. Nothing here is erased, and you can bring any of it back.'
+            : 'Your deleted leads and inactive jobs'}
         </p>
       </div>
 
@@ -72,7 +89,7 @@ export function DeletedLeadsPage() {
           </div>
           <div>
             <p className="text-2xl font-bold">{deletedLeads.length}</p>
-            <p className="text-sm text-muted-foreground">Total Deleted Leads</p>
+            <p className="text-sm text-muted-foreground">Deleted leads and inactive jobs</p>
           </div>
         </CardContent>
       </Card>
@@ -81,13 +98,13 @@ export function DeletedLeadsPage() {
         <Card>
           <CardContent className="p-12 text-center">
             <Trash2 className="h-12 w-12 mx-auto mb-4 text-muted-foreground/40" />
-            <p className="text-muted-foreground">No deleted leads found.</p>
+            <p className="text-muted-foreground">Nothing deleted or inactive.</p>
           </CardContent>
         </Card>
       ) : (
         <Card>
           <CardHeader>
-            <CardTitle className="text-base md:text-lg">Deleted Leads Details</CardTitle>
+            <CardTitle className="text-base md:text-lg">Details</CardTitle>
           </CardHeader>
           <CardContent className="p-0 md:p-6 md:pt-0">
             <div className="overflow-x-auto">
@@ -102,7 +119,8 @@ export function DeletedLeadsPage() {
                     {isAdmin && (
                       <th className="text-left py-3 px-4 hidden lg:table-cell">Owner</th>
                     )}
-                    <th className="text-left py-3 px-4">Deleted On</th>
+                    <th className="text-left py-3 px-4">Removed On</th>
+                    {isAdmin && <th className="py-3 px-4" />}
                   </tr>
                 </thead>
                 <tbody>
@@ -115,6 +133,12 @@ export function DeletedLeadsPage() {
                           <div>
                             <p className="font-medium">{lead.companyName}</p>
                             <p className="text-xs text-muted-foreground sm:hidden">{lead.solution}</p>
+                            {lead.jobStage && (
+                              <p className="text-xs text-muted-foreground">
+                                <Badge variant="secondary" className="mr-1">Inactive job #{lead.jobSerialNo}</Badge>
+                                {lead.inactiveReason}
+                              </p>
+                            )}
                           </div>
                         </div>
                       </td>
@@ -139,7 +163,7 @@ export function DeletedLeadsPage() {
 
                       {/* Revenue */}
                       <td className="py-3 px-4 text-right hidden md:table-cell font-medium">
-                        {formatCurrency(lead.estimatedRevenue)}
+                        {lead.jobStage ? '—' : formatCurrency(lead.estimatedRevenue)}
                       </td>
 
                       {/* Probability */}
@@ -171,6 +195,14 @@ export function DeletedLeadsPage() {
                           <span className="text-xs">{formatDeletedDate(lead.deletedAt)}</span>
                         </div>
                       </td>
+
+                      {isAdmin && (
+                        <td className="py-3 px-4 text-right">
+                          <Button size="sm" variant="outline" disabled={busyId === lead.id} onClick={() => activate(lead)}>
+                            {lead.jobStage ? 'Activate' : 'Restore'}
+                          </Button>
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>

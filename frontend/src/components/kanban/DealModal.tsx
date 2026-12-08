@@ -59,7 +59,7 @@ interface DealModalProps {
   open: boolean
   onClose: () => void
   onSave: (id: string, data: Partial<Lead>) => Promise<unknown>
-  onDelete?: (id: string) => Promise<unknown>
+  onDelete?: (id: string, reason?: string) => Promise<unknown>
   onExpiryChanged?: () => void
   /** Called after a job workflow action or price change so the board can reload. */
   onJobChanged?: () => void
@@ -413,17 +413,21 @@ export function DealModal({
   const handleDelete = async () => {
     if (!lead || !onDelete) return
 
-    if (!confirm('Are you sure you want to delete this deal?')) return
+    let reason: string | undefined
+    if (isJob) {
+      reason = window.prompt('Why is this job being made inactive?')?.trim()
+      if (!reason) return
+    } else if (!confirm('Are you sure you want to delete this deal?')) return
 
     setIsDeleting(true)
     try {
-      await onDelete(lead.id)
-      toast.success('Deal deleted successfully')
+      await onDelete(lead.id, reason)
+      toast.success(isJob ? 'Job made inactive' : 'Deal deleted successfully')
       onClose()
     } catch (error: unknown) {
       console.error('Error deleting deal:', error)
       const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred'
-      toast.error(`Failed to delete deal: ${errorMessage}`)
+      toast.error(`Failed to ${isJob ? 'make the job inactive' : 'delete deal'}: ${errorMessage}`)
     } finally {
       setIsDeleting(false)
     }
@@ -736,7 +740,7 @@ export function DealModal({
 
           <DialogFooter className="flex justify-between">
             <div>
-              {onDelete && (
+              {onDelete && (!isJob || isAdmin) && (
                 <Button
                   type="button"
                   variant="destructive"
@@ -748,7 +752,7 @@ export function DealModal({
                   ) : (
                     <Trash2 className="h-4 w-4" />
                   )}
-                  <span className="ml-2">Delete</span>
+                  <span className="ml-2">{isJob ? 'Make inactive' : 'Delete'}</span>
                 </Button>
               )}
             </div>

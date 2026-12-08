@@ -19,6 +19,8 @@ export const mapLead = (row: Record<string, unknown>) => ({
   customFields:     row.custom_fields ?? {},
   jobStage:         (row.job_stage as string | undefined) ?? null,
   jobTrack:         (row.job_track as string | undefined) ?? null,
+  jobSerialNo:      (row.job_serial_no as number | undefined) ?? null,
+  inactiveReason:   (row.inactive_reason as string | undefined) ?? null,
   isDeleted:        row.is_deleted,
   deletedAt:        row.deleted_at,
   createdAt:        row.created_at,
@@ -57,9 +59,11 @@ export async function findAllLeads(userId: string, tenantId: string, role: Role)
 export async function findDeletedLeads(userId: string, tenantId: string, isAdmin: boolean) {
   const base = `
     SELECT l.*,
-           COALESCE(c.name, l.company_name) AS company_name
+           COALESCE(c.name, l.company_name) AS company_name,
+           j.stage AS job_stage, j.track AS job_track, j.serial_no AS job_serial_no, j.inactive_reason
       FROM leads l
       LEFT JOIN companies c ON c.id = l.company_id AND c.tenant_id = l.tenant_id
+      LEFT JOIN lead_jobs j ON j.lead_id = l.id AND j.tenant_id = l.tenant_id
      WHERE l.is_deleted = TRUE AND l.tenant_id = $1`
 
   const result = isAdmin
@@ -217,7 +221,9 @@ export async function restoreLead(id: string, tenantId: string) {
 
 export async function hardDeleteAllLeads(tenantId: string): Promise<number> {
   const result = await query(
-    'DELETE FROM leads WHERE tenant_id = $1',
+    // Jobs are never erased; they can only be made inactive.
+    `DELETE FROM leads WHERE tenant_id = $1
+       AND NOT EXISTS (SELECT 1 FROM lead_jobs j WHERE j.lead_id = leads.id)`,
     [tenantId]
   );
   return (result as { rowCount: number }).rowCount;

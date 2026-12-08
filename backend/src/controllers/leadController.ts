@@ -13,7 +13,9 @@ import {
   hardDeleteAllLeads,
 } from '../models/leadModel';
 import { findUserByIdInTenant } from '../models/userModel';
-import { findJobByLeadId } from '../models/jobModel';
+import { findJobByLeadId, setJobInactiveReason } from '../models/jobModel';
+import { jobRef } from '../lib/jobRef';
+import { notifySafe } from './jobController';
 import { canSeeJob } from '../lib/jobVisibility';
 import { lockedFieldChange } from '../lib/regularWorkflow';
 import { canViewPrice } from '../lib/pricing';
@@ -526,8 +528,41 @@ export async function updateLeadHandler(req: Request, res: Response) {
   }
 }
 
+const MAX_REASON = 500;
+type Job = NonNullable<Awaited<ReturnType<typeof findJobByLeadId>>>;
+
+/** A job is never removed. An admin makes it inactive, which keeps its prices, files and history. */
+async function makeJobInactive(req: Request, res: Response, job: Job) {
+  const { tenantId, userId, role } = req.user!;
+  if (role !== 'admin') {
+    res.status(403).json({ error: 'Only an admin can make a job inactive' });
+    return;
+  }
+  const raw = (req.body as { reason?: unknown } | undefined)?.reason;
+  const reason = typeof raw === 'string' ? raw.trim() : '';
+  if (!reason || reason.length > MAX_REASON) {
+    res.status(400).json({ error: `A reason of up to ${MAX_REASON} characters is required` });
+    return;
+  }
+  await softDeleteLead(job.leadId, tenantId);
+  await setJobInactiveReason(job.leadId, tenantId, reason);
+  void recordAudit({
+    ...actorOf(req), entityType: 'lead', entityId: job.leadId, action: 'update',
+    field: 'jobInactive', oldValue: 'false', newValue: 'true', reason,
+  });
+  if (job.ownerId && job.ownerId !== userId) {
+    void notifySafe({
+      tenantId, userId: job.ownerId, type: 'job_stage',
+      title: `Job ${jobRef(job.track, job.serialNo)} made inactive`, body: reason,
+    });
+  }
+  res.json({ success: true });
+}
+
 export async function deleteLeadHandler(req: Request, res: Response) {
   try {
+    const job = await findJobByLeadId(req.params.id, req.user!.tenantId);
+    if (job) { await makeJobInactive(req, res, job); return; }
     if (!seesAllRecords(req.user!.role)) {
       const existingOwnerId = await getLeadOwnerId(req.params.id, req.user!.tenantId);
       if (existingOwnerId !== req.user!.userId) { res.status(403).json({ error: 'Access denied' }); return; }
@@ -715,11 +750,14 @@ export async function bulkDeleteLeads(req: Request, res: Response) {
   try {
     const { tenantId } = req.user!
     let deleted = 0
+    let skippedJobs = 0
     for (const id of ids) {
+      // A job needs its own reason, so it is made inactive one at a time.
+      if (await findJobByLeadId(id, tenantId)) { skippedJobs++; continue }
       const ok = await softDeleteLead(id, tenantId)
       if (ok) deleted++
     }
-    res.json({ deleted })
+    res.json({ deleted, skippedJobs })
   } catch (err) {
     console.error(err)
     res.status(500).json({ error: 'Server error' })

@@ -88,8 +88,8 @@ export function useLeads() {
     }
   }, [])
 
-  const deleteLead = useCallback(async (id: string) => {
-    await deleteLeadFn(id)
+  const deleteLead = useCallback(async (id: string, reason?: string) => {
+    await deleteLeadFn(id, reason)
     setLeads(prev => prev.filter(l => l.id !== id))
   }, [])
 
@@ -103,10 +103,11 @@ export function useLeads() {
   )
 
   const bulkDelete = useCallback(async (ids: string[]) => {
-    await bulkDeleteLeadsFn(ids)
-    const idSet = new Set(ids)
-    setLeads(prev => prev.filter(l => !idSet.has(l.id)))
-  }, [])
+    const result = await bulkDeleteLeadsFn(ids)
+    // Jobs are skipped by the server, so reload instead of guessing which rows went.
+    await fetchLeads()
+    return result
+  }, [fetchLeads])
 
   const updateLeadStage = useCallback(
     async (id: string, newStage: SalesStage, probability?: number) => {

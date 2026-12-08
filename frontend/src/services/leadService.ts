@@ -29,8 +29,12 @@ export const reassignLead = (leadId: string, ownerId: string) =>
     body: JSON.stringify({ ownerId }),
   });
 
-export const deleteLead = (id: string) =>
-  apiFetch<{ success: boolean }>(`/api/leads/${id}`, { method: 'DELETE' });
+/** For a job this makes it inactive (admin only) and needs a reason. */
+export const deleteLead = (id: string, reason?: string) =>
+  apiFetch<{ success: boolean }>(`/api/leads/${id}`, {
+    method: 'DELETE',
+    ...(reason ? { body: JSON.stringify({ reason }) } : {}),
+  });
 
 export const restoreLead = (id: string) =>
   apiFetch<Lead>(`/api/leads/${id}/restore`, { method: 'PUT' });
@@ -50,7 +54,7 @@ export const bulkUpdateLeads = (
   });
 
 export const bulkDeleteLeads = (ids: string[]) =>
-  apiFetch<{ deleted: number }>('/api/leads/bulk', {
+  apiFetch<{ deleted: number; skippedJobs: number }>('/api/leads/bulk', {
     method: 'DELETE',
     body: JSON.stringify({ ids }),
   });

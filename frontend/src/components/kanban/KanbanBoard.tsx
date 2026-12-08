@@ -24,7 +24,7 @@ interface KanbanBoardProps {
   leads: Lead[]
   onStageChange: (leadId: string, newStage: SalesStage, probability?: number) => Promise<unknown>
   onLeadUpdate: (leadId: string, data: Partial<Lead>) => Promise<unknown>
-  onLeadDelete?: (leadId: string) => Promise<unknown>
+  onLeadDelete?: (leadId: string, reason?: string) => Promise<unknown>
   onPositionChange?: (leadId: string, newPosition: number, stage: SalesStage) => Promise<unknown>
   /** Reload leads after a job workflow action or price change in the card dialog. */
   onJobChanged?: () => void

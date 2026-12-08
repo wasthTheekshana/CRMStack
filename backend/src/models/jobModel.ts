@@ -203,3 +203,7 @@ export async function findActiveUserWithRole(userId: string, tenantId: string, r
   );
   return r.rows[0] ?? null;
 }
+
+export async function setJobInactiveReason(leadId: string, tenantId: string, reason: string): Promise<void> {
+  await query('UPDATE lead_jobs SET inactive_reason = $3 WHERE lead_id = $1 AND tenant_id = $2', [leadId, tenantId, reason]);
+}
