@@ -134,10 +134,10 @@ export function DeletedLeadsPage() {
                             <p className="font-medium">{lead.companyName}</p>
                             <p className="text-xs text-muted-foreground sm:hidden">{lead.solution}</p>
                             {lead.jobStage && (
-                              <p className="text-xs text-muted-foreground">
+                              <div className="text-xs text-muted-foreground">
                                 <Badge variant="secondary" className="mr-1">Inactive job #{lead.jobSerialNo}</Badge>
                                 {lead.inactiveReason}
-                              </p>
+                              </div>
                             )}
                           </div>
                         </div>
