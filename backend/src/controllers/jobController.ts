@@ -1,3 +1,4 @@
+import { findTenantById } from '../models/tenantModel';
 import { findConfigByTenantId } from '../models/tenantConfigModel';
 import { Request, Response } from 'express';
 import { validateNewJob, validateNewSpecialJob } from '../lib/jobInput';
@@ -225,7 +226,8 @@ async function createJob(req: Request, res: Response, track: Track) {
 
     let companyId: string | null = null;
     if (input.companyId) {
-      const company = await findCompanyById(input.companyId, tenantId);
+      // Companies belong to the user who created them; only admin may use any of them.
+      const company = await findCompanyById(input.companyId, tenantId, role === 'admin' ? undefined : userId);
       if (!company) {
         res.status(400).json({ error: 'companyId not found' });
         return;
@@ -238,7 +240,7 @@ async function createJob(req: Request, res: Response, track: Track) {
     const result = await insertJobWithLead({
       tenantId, ownerId: userId, ownerEmail: email, companyId, input,
       track, stage: start.stage, status: start.status, customFields: extra.value,
-      leadLimit: req.tenant?.leadLimit ?? null,
+      leadLimit: (await findTenantById(tenantId))?.leadLimit ?? null,
     });
     if ('limitReached' in result) {
       res.status(403).json({

@@ -62,6 +62,9 @@ type Rule = {
 }
 
 const present = (v: string | undefined) => typeof v === 'string' && v.trim().length > 0
+/** Matches the VARCHAR(100) columns for the site code and QA number. */
+const MAX_CODE = 100
+const tooLong = (v: string | undefined) => (v?.trim().length ?? 0) > MAX_CODE
 const needReason = (label: string) => (_s: JobState, i: ActionInput) =>
   present(i.reason) ? null : `${label} is required`
 /** True for a real calendar date written YYYY-MM-DD. */
@@ -93,7 +96,9 @@ const to = (stage: string, status: string, firstApproverId: string | null = null
 function siteCodeRules(): Rule[] {
   const base = {
     action: 'enter_site_code' as const, roles: ['controller', 'admin'] as Role[],
-    check: (_s: JobState, i: ActionInput) => (present(i.siteCode) ? null : 'The Oracle site code is required'),
+    check: (_s: JobState, i: ActionInput) =>
+      (!present(i.siteCode) ? 'The Oracle site code is required'
+      : tooLong(i.siteCode) ? `The site code must be at most ${MAX_CODE} characters` : null),
     notify: ['sales'] as NotifyTarget[],
   }
   return [
@@ -224,6 +229,7 @@ const RULES: Rule[] = [
     action: 'complete_costing', from: [{ stage: 'Costing', status: 'In Progress' }], roles: ['controller', 'admin'],
     check: (_s, i, f) =>
       !present(i.qaNo) ? 'A QA / QAE reference number is required'
+      : tooLong(i.qaNo) ? `The QA / QAE number must be at most ${MAX_CODE} characters`
       : f.priceVersionCount < 1 ? 'Enter a price before completing costing'
       : null,
     to: () => to('Rate Approval', 'Pending Chaminda Approval'), notify: ['approver'],
@@ -246,7 +252,9 @@ const RULES: Rule[] = [
   },
   {
     action: 'send_quotation', from: [{ stage: 'Quotation Dispatch', status: 'Ready to Send' }], roles: ['sales', 'admin'],
-    check: (_s, i) => (present(i.quotationSentAt) ? null : 'The quotation sent date is required'),
+    check: (_s, i) =>
+      (!present(i.quotationSentAt) ? 'The quotation sent date is required'
+      : !isValidIsoDate(i.quotationSentAt!.trim()) ? 'The quotation sent date is not a valid date' : null),
     to: () => to('Client Follow-Up', 'Awaiting Confirmation'), notify: [],
   },
   {
@@ -316,6 +324,9 @@ const STAGE_STYLE: Record<string, { color: string; probability: number }> = {
   'Scheduled Backlog':    { color: '#16A34A', probability: 100 },
   'Completed':            { color: '#15803D', probability: 100 },
 }
+
+/** Win probability of a job stage, as shown on the board. */
+export const stageProbability = (stage: string): number => STAGE_STYLE[stage]?.probability ?? 0
 
 const WON_STAGES = ['Awarded', 'Scheduled Backlog', 'Completed']
 

@@ -1,3 +1,4 @@
+import { canAccessLead } from '../lib/leadAccess';
 import { Request, Response } from 'express';
 import { seesAllRecords } from '../lib/permissions';
 import { findAllActivities, findActivitiesByLead, createActivity, updateActivity } from '../models/activityModel';
@@ -83,6 +84,10 @@ export async function createActivityHandler(req: Request, res: Response) {
     return;
   }
   try {
+    if (leadId && !(await canAccessLead(req.user!, leadId))) {
+      res.status(400).json({ error: 'Invalid leadId' });
+      return;
+    }
     const activity = await createActivity({
       leadId:   leadId || null,
       type,

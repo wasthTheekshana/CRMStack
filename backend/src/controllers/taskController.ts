@@ -1,3 +1,4 @@
+import { canAccessLead } from '../lib/leadAccess';
 import { Request, Response } from 'express';
 import { seesAllRecords } from '../lib/permissions';
 import { findAllTasks, findTasksByLead, createTask, updateTask, removeTask } from '../models/taskModel';
@@ -36,6 +37,10 @@ export async function createTaskHandler(req: Request, res: Response) {
     return;
   }
   try {
+    if (leadId && !(await canAccessLead(req.user!, leadId))) {
+      res.status(400).json({ error: 'Invalid leadId' });
+      return;
+    }
     const task = await createTask({
       leadId:      leadId || null,
       title,

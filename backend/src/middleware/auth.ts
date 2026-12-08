@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
-import { getTenantStatus } from '../models/tenantModel';
+import { getTenantAccess } from '../models/tenantModel';
 import { findUserAuthState } from '../models/userModel';
 import { Role } from '../lib/permissions';
 
@@ -43,11 +43,20 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
 
     // Check tenant status directly from DB so suspension is enforced immediately,
     // regardless of whether resolveTenant ran (it doesn't run on API routes).
-    const status = await getTenantStatus(payload.tenantId);
-    if (status !== 'active' && status !== 'trial') {
+    const access = await getTenantAccess(payload.tenantId);
+    if (!access || (access.status !== 'active' && access.status !== 'trial')) {
       res.status(403).json({
         error: 'TENANT_SUSPENDED',
         message: 'Your account has been suspended. Please contact support.',
+      });
+      return;
+    }
+
+    // Trial expiry is enforced at request time; the daily job only flips the stored status.
+    if (access.status === 'trial' && access.trialEndsAt && access.trialEndsAt < new Date()) {
+      res.status(402).json({
+        error: 'TRIAL_EXPIRED',
+        message: 'Your trial has ended. Please contact support to upgrade your plan.',
       });
       return;
     }

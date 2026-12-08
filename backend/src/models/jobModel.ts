@@ -1,7 +1,7 @@
 import type { PoolClient } from 'pg';
 import { pool, query } from '../config/db';
 import type { NewJobInput } from '../lib/jobInput';
-import type { JobState } from '../lib/regularWorkflow';
+import { JobState, stageProbability } from '../lib/regularWorkflow';
 
 type Db = Pick<PoolClient, 'query'>;
 
@@ -78,10 +78,10 @@ export async function insertJobWithLead(p: {
       `INSERT INTO leads
          (company_name, company_id, solution, contacts, sales_stage, estimated_revenue,
           probability, owner_id, owner_email, tenant_id, custom_fields)
-       VALUES ($1,$2,$3,$4,$5,0,0,$6,$7,$8,$9::jsonb)
+       VALUES ($1,$2,$3,$4,$5,0,$10,$6,$7,$8,$9::jsonb)
        RETURNING id`,
       [p.input.companyName, p.companyId, p.input.solution, JSON.stringify(contacts),
-       p.stage, p.ownerId, p.ownerEmail, p.tenantId, JSON.stringify(p.customFields ?? {})],
+       p.stage, p.ownerId, p.ownerEmail, p.tenantId, JSON.stringify(p.customFields ?? {}), stageProbability(p.stage)],
     );
     const leadId = lead.rows[0].id as string;
     const serialNo = await nextSerial(p.tenantId, p.track, client);
@@ -156,8 +156,8 @@ export async function updateJobState(
       return false;
     }
     await client.query(
-      'UPDATE leads SET sales_stage = $1, updated_at = NOW() WHERE id = $2 AND tenant_id = $3',
-      [state.stage, leadId, tenantId],
+      'UPDATE leads SET sales_stage = $1, probability = $4, updated_at = NOW() WHERE id = $2 AND tenant_id = $3',
+      [state.stage, leadId, tenantId, stageProbability(state.stage)],
     );
     await client.query('COMMIT');
     return true;
