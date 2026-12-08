@@ -1,29 +1,24 @@
 import { Request, Response } from 'express';
 import { query } from '../config/db';
-import { SALES_VISIBLE_STAGES } from '../lib/pricing';
+import { priceVisibleSql } from '../lib/pricing';
+import { leadScope } from '../lib/jobVisibility';
 import { getWonStageNames, findConfigByTenantId, DashboardWidget } from '../models/tenantConfigModel';
 
 export async function getKpis(req: Request, res: Response) {
-  const isAdmin  = req.user!.role === 'admin';
-  const userId   = req.user!.userId;
-  const tenantId = req.user!.tenantId;
-
-  const role = req.user!.role;
-  // Sales see every job (the team covers for each other); other roles stay owner-scoped here.
-  const ownerClause = isAdmin ? '' : role === 'sales' ? 'AND (j.lead_id IS NOT NULL OR l.owner_id = $2)' : 'AND l.owner_id = $2';
-  const params      = isAdmin ? [tenantId] : [tenantId, userId];
+  const { role, userId, tenantId } = req.user!;
+  // Same rows as the lead list, same price visibility as the lead cards.
+  const scope = leadScope(role, userId);
+  const params = [tenantId, ...scope.params];
 
   // Job leads carry no stored amount: their revenue is the latest price version, counted only
-  // where this role may see prices (same rule as canViewPrice). Non-job leads use the stored amount.
-  const visible = isAdmin ? 'TRUE'
-    : role === 'sales' ? `j.stage IN (${SALES_VISIBLE_STAGES.map((st) => `'${st.replace(/'/g, "''")}'`).join(', ')})`
-    : 'FALSE';
+  // where this role may see prices. Non-job leads use the stored amount.
+  const visible = priceVisibleSql(role);
   const rev = `(CASE WHEN j.lead_id IS NULL THEN l.estimated_revenue
        WHEN ${visible} THEN COALESCE((SELECT p.amount FROM price_versions p
             WHERE p.lead_id = l.id AND p.tenant_id = l.tenant_id ORDER BY p.version_no DESC LIMIT 1), 0)
        ELSE 0 END)`;
   const from = `FROM leads l LEFT JOIN lead_jobs j ON j.lead_id = l.id AND j.tenant_id = l.tenant_id
-         WHERE l.is_deleted = FALSE AND l.tenant_id = $1 ${ownerClause}`;
+         WHERE l.is_deleted = FALSE AND l.tenant_id = $1 ${scope.sql}`;
 
   // Get the tenant's won stage names for accurate active_deals count
   const wonStageNames = await getWonStageNames(tenantId);

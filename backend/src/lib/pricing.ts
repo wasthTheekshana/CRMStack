@@ -34,6 +34,15 @@ export function canViewPrice(role: Role, stage: string, track?: string): boolean
   return false
 }
 
+/** canViewPrice as an SQL condition on lead_jobs (alias `j`), for totals. */
+export function priceVisibleSql(role: Role): string {
+  if (role === 'admin' || role === 'controller' || role === 'approver' || role === 'gm') return 'TRUE'
+  // Stage names are the constants above, never user input.
+  if (role === 'sales') return `j.stage IN (${SALES_VISIBLE_STAGES.map((s) => `'${s}'`).join(', ')})`
+  if (role === 'om') return `j.track IN ('special', 'petty')`
+  return 'FALSE'
+}
+
 export interface NewPrice {
   amount:           number
   reasonId?:        string

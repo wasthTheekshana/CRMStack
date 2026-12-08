@@ -1,8 +1,6 @@
 import { canAccessLead } from '../lib/leadAccess';
 import { Request, Response } from 'express';
-import { seesAllRecords } from '../lib/permissions';
 import { findAllTasks, findTasksByLead, createTask, updateTask, removeTask } from '../models/taskModel';
-import { getLeadOwnerId } from '../models/leadModel';
 import { notifyTaskAssigned } from '../services/notificationService';
 
 export async function listTasks(req: Request, res: Response) {
@@ -17,11 +15,8 @@ export async function listTasks(req: Request, res: Response) {
 
 export async function listTasksByLead(req: Request, res: Response) {
   try {
-    // Sales users may only see tasks for leads they own; admins see all.
-    if (!seesAllRecords(req.user!.role)) {
-      const ownerId = await getLeadOwnerId(req.params.leadId, req.user!.tenantId);
-      if (ownerId !== req.user!.userId) { res.status(403).json({ error: 'Access denied' }); return; }
-    }
+    // Whoever may open the lead (or job) may read its tasks.
+    if (!(await canAccessLead(req.user!, req.params.leadId))) { res.status(403).json({ error: 'Access denied' }); return; }
     const tasks = await findTasksByLead(req.params.leadId, req.user!.tenantId);
     res.json(tasks);
   } catch (err) {

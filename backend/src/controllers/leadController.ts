@@ -20,7 +20,7 @@ import { canSeeJob } from '../lib/jobVisibility';
 import { lockedFieldChange } from '../lib/regularWorkflow';
 import { canViewPrice } from '../lib/pricing';
 import type { Role } from '../lib/permissions';
-import { latestAmounts } from '../models/priceModel';
+import { latestAmounts, listVersions } from '../models/priceModel';
 import {
   notifyLeadAssigned,
   notifyLeadStageChanged,
@@ -404,7 +404,8 @@ export async function updateLeadHandler(req: Request, res: Response) {
     if (existingJob) {
       // The form echoes the displayed rate, so compare against that, not the (always zero) stored column.
       const shown = await displayedRevenue(req.user!.role, req.user!.tenantId, existingJob);
-      const locked = lockedFieldChange({ ...existingLead, estimatedRevenue: shown ?? 0 }, { salesStage, estimatedRevenue: shown === null ? undefined : estimatedRevenue });
+      const past = shown === null ? [] : (await listVersions(req.params.id, req.user!.tenantId)).map((v) => v.amount);
+      const locked = lockedFieldChange({ ...existingLead, estimatedRevenue: shown ?? 0 }, { salesStage, estimatedRevenue: shown === null ? undefined : estimatedRevenue }, past);
       if (locked) { res.status(400).json({ error: locked }); return; }
     }
 

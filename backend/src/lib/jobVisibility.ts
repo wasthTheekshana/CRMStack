@@ -2,7 +2,7 @@
  * Who may see a Regular job (assumption A5). Pure.
  * Sales see every job (the team covers for each other), OMs the jobs assigned to them.
  * Controllers, approvers and the GM work from queues, legal from the agreements queue.
- * findAllLeads in leadModel.ts builds its SQL scope from visibleStages: keep them together.
+ * The lead list and the KPI totals build their SQL scope with leadScope: keep it in step with canSeeJob.
  */
 import type { Role } from './permissions'
 
@@ -23,6 +23,20 @@ export function visibleStages(role: Role): readonly string[] | null {
     case 'gm':         return [...QUEUE_STAGES]
     case 'legal':      return [...LEGAL_STAGES]
     default:           return null
+  }
+}
+
+/**
+ * SQL condition limiting a lead query (aliases `l` leads, `j` lead_jobs; $1 is the tenant) to what
+ * the role may see. Non-job leads stay owner-scoped; jobs follow canSeeJob below.
+ */
+export function leadScope(role: Role, userId: string): { sql: string; params: unknown[] } {
+  if (role === 'admin') return { sql: '', params: [] }
+  if (role === 'sales') return { sql: ' AND (j.lead_id IS NOT NULL OR l.owner_id = $2)', params: [userId] }
+  if (role === 'om') return { sql: ' AND ((j.lead_id IS NULL AND l.owner_id = $2) OR j.om_id = $2)', params: [userId] }
+  return {
+    sql: ' AND ((j.lead_id IS NULL AND l.owner_id = $2) OR j.stage = ANY($3::text[]))',
+    params: [userId, [...(visibleStages(role) ?? [])]],
   }
 }
 

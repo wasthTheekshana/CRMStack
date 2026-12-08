@@ -1,8 +1,6 @@
 import { canAccessLead } from '../lib/leadAccess';
 import { Request, Response } from 'express';
-import { seesAllRecords } from '../lib/permissions';
 import { findAllActivities, findActivitiesByLead, createActivity, updateActivity } from '../models/activityModel';
-import { getLeadOwnerId } from '../models/leadModel';
 
 const MANUAL_TYPES: readonly string[] = ['note', 'call', 'email', 'meeting'];
 const ALL_ACTIVITY_TYPES: readonly string[] = ['note', 'stage_change', 'call', 'email', 'meeting'];
@@ -60,11 +58,8 @@ export async function listActivities(req: Request, res: Response) {
 
 export async function listActivitiesByLead(req: Request, res: Response) {
   try {
-    // Sales users may only see activities for leads they own; admins see all.
-    if (!seesAllRecords(req.user!.role)) {
-      const ownerId = await getLeadOwnerId(req.params.leadId, req.user!.tenantId);
-      if (ownerId !== req.user!.userId) { res.status(403).json({ error: 'Access denied' }); return; }
-    }
+    // Whoever may open the lead (or job) may read its activities.
+    if (!(await canAccessLead(req.user!, req.params.leadId))) { res.status(403).json({ error: 'Access denied' }); return; }
     const activities = await findActivitiesByLead(req.params.leadId, req.user!.tenantId);
     res.json(activities);
   } catch (err) {

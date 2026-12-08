@@ -1,7 +1,7 @@
 import { todayInColombo } from '../lib/dates';
 import { query } from '../config/db';
 import type { Role } from '../lib/permissions';
-import { DEFAULT_ALERT_CONFIG, JobAlert, alertKindsFor, computeAlerts } from '../lib/jobReports';
+import { DEFAULT_ALERT_CONFIG, JobAlert, computeAlerts, shouldNotify } from '../lib/jobReports';
 import { findJobReportRows } from '../models/jobReportModel';
 import { findConfigByTenantId } from '../models/tenantConfigModel';
 import { findAllTenants } from '../models/tenantModel';
@@ -38,7 +38,7 @@ export async function deliverJobAlerts(tenantId: string, today = todayInColombo(
   Promise<{ alerts: number; notifications: number }> {
   const cfg = (await findConfigByTenantId(tenantId))?.alertConfig ?? DEFAULT_ALERT_CONFIG;
   const rows = await findJobReportRows(tenantId, '', 'admin');
-  const omOf = new Map(rows.map((r) => [r.leadId, r.omId]));
+  const jobOf = new Map(rows.map((r) => [r.leadId, r]));
   const recipients = await activeRecipients(tenantId);
 
   const fresh = new Map<string, JobAlert>();
@@ -53,8 +53,8 @@ export async function deliverJobAlerts(tenantId: string, today = todayInColombo(
     alerts++;
     const title = `${a.severity === 'red' ? 'Urgent: ' : ''}Job ${a.ref} — ${a.message}`;
     for (const u of recipients) {
-      if (!alertKindsFor(u.role).includes(a.kind)) continue;
-      if (u.role === 'om' && omOf.get(a.leadId) !== u.id) continue;
+      const job = jobOf.get(a.leadId);
+      if (!job || !shouldNotify(u, a.kind, job)) continue;
       try {
         await createNotification({ tenantId, userId: u.id, type: 'job_alert', title, body: `${a.company}: ${a.message}`, link: `/?lead=${a.leadId}` });
         notifications++;

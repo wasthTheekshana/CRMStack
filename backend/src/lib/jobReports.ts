@@ -4,6 +4,7 @@
  */
 import type { Role } from './permissions'
 import { jobRef } from './jobRef'
+import { canSeeJob, type JobAccessInfo } from './jobVisibility'
 import { allStageConfig } from './regularWorkflow'
 
 export interface JobReportRow {
@@ -57,6 +58,11 @@ export function alertKindsFor(role: Role): AlertKind[] {
     case 'legal':      return ['agreement_expiry']
     default:           return []
   }
+}
+
+/** A recipient is told only about their role's alert kinds, on jobs they are able to open. */
+export function shouldNotify(user: { role: Role; id: string }, kind: AlertKind, job: JobAccessInfo): boolean {
+  return alertKindsFor(user.role).includes(kind) && canSeeJob(user.role, user.id, job)
 }
 
 /** The smallest lead time that still covers `left` days: the band a job has reached. */

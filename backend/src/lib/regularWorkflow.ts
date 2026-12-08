@@ -298,11 +298,17 @@ const RULES: Rule[] = [
 export function lockedFieldChange(
   existing: { salesStage: unknown; estimatedRevenue: unknown },
   incoming: { salesStage?: unknown; estimatedRevenue?: unknown },
+  /** Every price the job has had. A form opened before a revision echoes one of these (or 0). */
+  pastAmounts: number[] = [],
 ): string | null {
   if (incoming.salesStage !== undefined && incoming.salesStage !== existing.salesStage) {
-    return 'The stage of a job is controlled by its workflow and cannot be edited directly'
+    return 'The stage of a job is controlled by its workflow and cannot be edited directly. If the job moved while you had it open, reopen it and save again.'
   }
-  if (incoming.estimatedRevenue !== undefined && Number(incoming.estimatedRevenue) !== Number(existing.estimatedRevenue)) {
+  if (incoming.estimatedRevenue === undefined) return null
+  const amount = Number(incoming.estimatedRevenue)
+  // A stale echo is not an edit; the caller never writes a job's amount onto the lead anyway.
+  const stale = pastAmounts.length > 0 && (amount === 0 || pastAmounts.includes(amount))
+  if (amount !== Number(existing.estimatedRevenue) && !stale) {
     return 'The price of a job is managed through price versions and cannot be edited directly'
   }
   return null
