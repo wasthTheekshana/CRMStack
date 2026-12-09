@@ -9,6 +9,8 @@ import { getActivities, type ActivityFilters } from '@/services/activityService'
 import { getAllUsers } from '@/services/userService'
 import { Activity, User } from '@/types'
 import { formatRelativeTime } from '@/lib/utils/formatters'
+import { Activity as ActivityPageIcon } from 'lucide-react'
+import { PageTitle } from '@/components/layout/PageTitle'
 
 const activityIcons: Record<string, typeof Phone> = {
   note: MessageSquare, stage_change: ArrowRight, call: Phone, email: Mail, meeting: Calendar,
@@ -81,7 +83,7 @@ export function TeamActivity() {
   return (
     <div className="space-y-6" data-testid="team-activity-page">
       <div>
-        <h1 className="text-2xl font-bold">Team Activity</h1>
+        <PageTitle icon={ActivityPageIcon}>Team Activity</PageTitle>
         <p className="text-sm text-muted-foreground">See what each team member has logged.</p>
       </div>
 

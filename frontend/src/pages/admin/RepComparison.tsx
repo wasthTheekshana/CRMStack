@@ -24,6 +24,8 @@ import { Lead, User } from '@/types'
 import { formatCurrency, formatCompactNumber } from '@/lib/utils/formatters'
 import { cn } from '@/lib/utils/cn'
 import { useSalesStages, useWonStages } from '@/store/tenantStore'
+import { GitCompare as GitComparePageIcon } from 'lucide-react'
+import { PageTitle } from '@/components/layout/PageTitle'
 
 const REP_COLORS = ['#3B82F6', '#EF4444', '#10B981', '#F59E0B', '#8B5CF6']
 
@@ -307,7 +309,7 @@ export function RepComparison() {
   return (
     <div className="space-y-4 md:space-y-6">
       <div>
-        <h1 className="text-xl md:text-2xl font-bold">Sales Performance</h1>
+        <PageTitle icon={GitComparePageIcon}>Sales Performance</PageTitle>
         <p className="text-sm text-muted-foreground">
           Compare performance between sales representatives
         </p>

@@ -54,6 +54,8 @@ import { User } from '@/types'
 import { ROLES, ROLE_LABELS, type Role } from '@/lib/roles'
 import { cn } from '@/lib/utils/cn'
 import { usePlan } from '@/store/authStore'
+import { UserCog as UserCogPageIcon } from 'lucide-react'
+import { PageTitle } from '@/components/layout/PageTitle'
 
 export function TeamManagement() {
   const [isLoading, setIsLoading] = useState(true)
@@ -299,7 +301,7 @@ export function TeamManagement() {
     <div className="space-y-4 md:space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl md:text-2xl font-bold">Team Management</h1>
+          <PageTitle icon={UserCogPageIcon}>Team Management</PageTitle>
           <p className="text-sm text-muted-foreground">
             Manage your sales team and reassign leads
           </p>

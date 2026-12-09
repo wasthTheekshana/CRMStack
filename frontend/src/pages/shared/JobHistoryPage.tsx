@@ -11,6 +11,8 @@ import { useAuthStore } from '@/store/authStore'
 import {
   HISTORY_ROLES, downloadHistory, fetchHistory, importHistory, type HistoryRow,
 } from '@/services/jobService'
+import { ClipboardList as ClipboardListPageIcon } from 'lucide-react'
+import { PageTitle } from '@/components/layout/PageTitle'
 
 const money = (n: number | null) => (n === null ? '' : n.toLocaleString('en-LK'))
 const YEARS = ['2025', '2026']
@@ -85,7 +87,7 @@ export function JobHistoryPage() {
   return (
     <div className="space-y-4 p-4 md:p-6">
       <div>
-        <h1 className="text-2xl font-bold">Job History</h1>
+        <PageTitle icon={ClipboardListPageIcon}>Job History</PageTitle>
         <p className="text-sm text-muted-foreground">Past jobs imported from the Excel sheets. Read-only.</p>
       </div>
 

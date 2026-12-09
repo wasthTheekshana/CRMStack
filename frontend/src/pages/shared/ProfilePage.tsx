@@ -21,6 +21,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useAuthStore } from '@/store/authStore'
 import { updateUserProfile } from '@/lib/api/collections'
 import { formatDate } from '@/lib/utils/formatters'
+import { UserCircle as UserCirclePageIcon } from 'lucide-react'
+import { PageTitle } from '@/components/layout/PageTitle'
 
 export function ProfilePage() {
   const [searchParams] = useSearchParams()
@@ -121,7 +123,7 @@ export function ProfilePage() {
   return (
     <div className="space-y-4 md:space-y-6 max-w-2xl mx-auto">
       <div>
-        <h1 className="text-xl md:text-2xl font-bold">Profile Settings</h1>
+        <PageTitle icon={UserCirclePageIcon}>Profile Settings</PageTitle>
         <p className="text-sm text-muted-foreground">
           Manage your account settings and security
         </p>

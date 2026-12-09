@@ -12,6 +12,8 @@ import {
 } from '@/components/ui/table'
 import { listAudit, type AuditRow } from '@/services/auditService'
 import { formatDateTime } from '@/utils/formatters'
+import { ScrollText as ScrollTextPageIcon } from 'lucide-react'
+import { PageTitle } from '@/components/layout/PageTitle'
 
 const PAGE_SIZE = 50
 const ALL = 'all'
@@ -65,7 +67,7 @@ export function AuditLog() {
   return (
     <div className="space-y-4 md:space-y-6">
       <div>
-        <h1 className="text-2xl font-bold">Audit Log</h1>
+        <PageTitle icon={ScrollTextPageIcon}>Audit Log</PageTitle>
         <p className="text-muted-foreground">Every status change, field edit and user action.</p>
       </div>
 

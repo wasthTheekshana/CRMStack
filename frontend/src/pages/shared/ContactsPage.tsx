@@ -12,6 +12,8 @@ import { toast } from 'sonner'
 import { getCompanies } from '@/services/companyService'
 import { getAllContacts, createContact, updateContact, deleteContact } from '@/services/contactService'
 import type { Company, ContactRecord } from '@/models'
+import { Users as UsersPageIcon } from 'lucide-react'
+import { PageTitle } from '@/components/layout/PageTitle'
 
 export function ContactsPage() {
   const [contacts,      setContacts]      = useState<ContactRecord[]>([])
@@ -104,7 +106,7 @@ export function ContactsPage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold">Contacts</h1>
+          <PageTitle icon={UsersPageIcon}>Contacts</PageTitle>
           <p className="text-muted-foreground text-sm">{contacts.length} total</p>
         </div>
         <Button onClick={openCreate}>

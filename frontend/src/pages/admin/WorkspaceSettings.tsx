@@ -32,6 +32,8 @@ import {
   DashboardWidget,
   LookupLists,
 } from '@/store/tenantStore'
+import { Settings as SettingsPageIcon } from 'lucide-react'
+import { PageTitle } from '@/components/layout/PageTitle'
 
 export function WorkspaceSettings() {
   const { config, loadConfig, saveConfig, isLoading } = useTenantStore()
@@ -120,7 +122,7 @@ export function WorkspaceSettings() {
       <div className="flex items-center gap-3">
         <Settings className="h-6 w-6 text-primary" />
         <div>
-          <h1 className="text-2xl font-bold">Workspace Settings</h1>
+          <PageTitle icon={SettingsPageIcon}>Workspace Settings</PageTitle>
           <p className="text-sm text-muted-foreground">
             Customise your CRM pipeline, products, lead fields, and branding
           </p>

@@ -8,6 +8,8 @@ import {
 import { toast } from 'sonner'
 import { getCompanies, createCompany, updateCompany, deleteCompany } from '@/services/companyService'
 import type { Company } from '@/models'
+import { Building2 as Building2PageIcon } from 'lucide-react'
+import { PageTitle } from '@/components/layout/PageTitle'
 
 export function CompaniesPage() {
   const [companies, setCompanies]       = useState<Company[]>([])
@@ -92,7 +94,7 @@ export function CompaniesPage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold">Companies</h1>
+          <PageTitle icon={Building2PageIcon}>Companies</PageTitle>
           <p className="text-muted-foreground text-sm">{companies.length} total</p>
         </div>
         <Button onClick={openCreate}>

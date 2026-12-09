@@ -24,6 +24,8 @@ import { formatCurrency, formatCompactNumber } from '@/lib/utils/formatters'
 import { exportToCSV, exportToPDF } from '@/lib/utils/exporters'
 import { SalesStage } from '@/types'
 import { useSalesStages, useStageColor, useBranding, useCustomFields } from '@/store/tenantStore'
+import { FileText as FileTextPageIcon } from 'lucide-react'
+import { PageTitle } from '@/components/layout/PageTitle'
 
 export function ReportsPage() {
   const [stageFilter, setStageFilter] = useState<string>('all')
@@ -119,7 +121,7 @@ export function ReportsPage() {
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl md:text-2xl font-bold">Reports</h1>
+          <PageTitle icon={FileTextPageIcon}>Reports</PageTitle>
           <p className="text-sm text-muted-foreground">
             Generate and export custom reports
           </p>

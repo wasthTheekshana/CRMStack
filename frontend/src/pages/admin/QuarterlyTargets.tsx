@@ -41,6 +41,8 @@ import {
   Legend,
   ResponsiveContainer,
 } from 'recharts'
+import { CalendarRange as CalendarRangePageIcon } from 'lucide-react'
+import { PageTitle } from '@/components/layout/PageTitle'
 
 const QUARTERS = [
   { label: 'Q1', months: [1, 2, 3] },
@@ -181,7 +183,7 @@ export function QuarterlyTargets() {
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold">Quarterly Targets Overview</h1>
+          <PageTitle icon={CalendarRangePageIcon}>Quarterly Targets Overview</PageTitle>
           <p className="text-sm text-muted-foreground">
             View team performance by quarter
           </p>

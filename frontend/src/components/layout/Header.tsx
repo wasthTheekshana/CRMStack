@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { LogOut, Menu, Settings, Key, Search, ChevronDown } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useLocation } from 'react-router-dom'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import {
@@ -21,9 +21,21 @@ interface HeaderProps {
   showMenuButton?: boolean
 }
 
+const PAGE_TITLES: Record<string, string> = {
+  '/': 'Dashboard', '/pipeline': 'Pipeline', '/analytics': 'Analytics', '/leads': 'Jobs',
+  '/companies': 'Companies', '/contacts': 'Contacts', '/job-overview': 'Job Overview',
+  '/job-history': 'Job History', '/reports': 'Reports', '/targets': 'Sales Targets',
+  '/deleted-leads': 'Deleted & Inactive', '/team-activity': 'Team Activity',
+  '/rep-comparison': 'Rep Comparison', '/quarterly-targets': 'Quarterly Targets',
+  '/team-management': 'Team Management', '/workspace-settings': 'Workspace Settings',
+  '/audit-log': 'Audit Log', '/profile': 'Profile',
+}
+
 export function Header({ title, onMenuClick, showMenuButton }: HeaderProps) {
   const { userProfile, logout } = useAuthStore()
   const navigate = useNavigate()
+  const { pathname } = useLocation()
+  const pageTitle = title || PAGE_TITLES[pathname] || 'Dashboard'
   const [query, setQuery] = useState('')
 
   const runSearch = (e: React.FormEvent) => {
@@ -60,7 +72,7 @@ export function Header({ title, onMenuClick, showMenuButton }: HeaderProps) {
           </Button>
         )}
         <div>
-          <h1 className="text-lg md:text-2xl font-bold truncate">{title || 'Dashboard'}</h1>
+          <p className="text-lg md:text-2xl font-bold truncate">{pageTitle}</p>
           <p className="text-xs md:text-sm text-muted-foreground hidden sm:block">
             {getGreeting()}, <span className="font-medium text-foreground">{userProfile?.displayName}</span>!
           </p>

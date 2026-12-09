@@ -27,6 +27,8 @@ import { useLeads } from '@/hooks/useLeads'
 import { useStageData, useSolutionData, useKPIs } from '@/hooks/useKPIs'
 import { formatCurrency, formatCompactNumber } from '@/lib/utils/formatters'
 import { useSalesStages, useWonStages } from '@/store/tenantStore'
+import { BarChart3 as BarChart3PageIcon } from 'lucide-react'
+import { PageTitle } from '@/components/layout/PageTitle'
 
 export function AnalyticsPage() {
   const [stageFilter, setStageFilter] = useState<string>('all')
@@ -99,7 +101,7 @@ export function AnalyticsPage() {
     <div className="space-y-4 md:space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl md:text-2xl font-bold">Analytics</h1>
+          <PageTitle icon={BarChart3PageIcon}>Analytics</PageTitle>
           <p className="text-sm text-muted-foreground">
             Detailed analysis of your sales performance
           </p>

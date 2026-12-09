@@ -15,6 +15,8 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Badge } from '@/components/ui/badge'
+import { Kanban as KanbanPageIcon } from 'lucide-react'
+import { PageTitle } from '@/components/layout/PageTitle'
 
 export function PipelinePage() {
   const { leads, isLoading, updateLeadStage, updateLead, deleteLead, updateLeadPosition, refetch } = useLeads()
@@ -89,7 +91,7 @@ export function PipelinePage() {
     <div className="space-y-4 md:space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl md:text-2xl font-bold">Pipeline</h1>
+          <PageTitle icon={KanbanPageIcon}>Pipeline</PageTitle>
           <p className="text-sm text-muted-foreground">
             Drag and drop deals to update their stage
           </p>

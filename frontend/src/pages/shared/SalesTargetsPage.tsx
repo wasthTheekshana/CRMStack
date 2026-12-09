@@ -48,6 +48,8 @@ import {
 } from '@/lib/api/collections'
 import { formatCurrency } from '@/config/constants'
 import { cn } from '@/lib/utils/cn'
+import { Target as TargetPageIcon } from 'lucide-react'
+import { PageTitle } from '@/components/layout/PageTitle'
 
 const MONTHS = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -211,7 +213,7 @@ export function SalesTargetsPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold">Sales Targets</h1>
+          <PageTitle icon={TargetPageIcon}>Sales Targets</PageTitle>
           <p className="text-sm text-muted-foreground">
             Track your monthly targets and achievements
           </p>

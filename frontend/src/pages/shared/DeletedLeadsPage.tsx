@@ -9,6 +9,7 @@ import { getDeletedLeads, restoreLead } from '@/lib/api/collections'
 import { formatCurrency } from '@/lib/utils/formatters'
 import { useAuthStore, useIsAdmin } from '@/store/authStore'
 import { useStageColor } from '@/store/tenantStore'
+import { PageTitle } from '@/components/layout/PageTitle'
 
 function formatDeletedDate(timestamp: string | undefined): string {
   if (!timestamp) return '—'
@@ -70,10 +71,7 @@ export function DeletedLeadsPage() {
   return (
     <div className="space-y-4 md:space-y-6">
       <div>
-        <h1 className="text-xl md:text-2xl font-bold flex items-center gap-2">
-          <Trash2 className="h-6 w-6 text-muted-foreground" />
-          Deleted &amp; Inactive
-        </h1>
+        <PageTitle icon={Trash2}>Deleted &amp; Inactive</PageTitle>
         <p className="text-sm text-muted-foreground">
           {isAdmin
             ? 'Deleted leads and inactive jobs. Nothing here is erased, and you can bring any of it back.'

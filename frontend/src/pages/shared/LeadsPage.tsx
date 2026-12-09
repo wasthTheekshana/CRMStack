@@ -56,6 +56,8 @@ import { getSavedViews, createSavedView, deleteSavedView, type SavedView } from 
 import { getSalesUsers } from '@/lib/api/collections'
 import type { User } from '@/types'
 import { periodStartDate, isOnOrAfter, type RelativePeriod } from '@/lib/utils/dateRange'
+import { Briefcase as BriefcasePageIcon } from 'lucide-react'
+import { PageTitle } from '@/components/layout/PageTitle'
 
 type TimelineFilter = 'all' | RelativePeriod
 
@@ -324,22 +326,24 @@ export function LeadsPage() {
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl md:text-2xl font-bold">Jobs</h1>
+          <PageTitle icon={BriefcasePageIcon}>Jobs</PageTitle>
           <p className="text-sm text-muted-foreground">
             Manage your jobs and opportunities
           </p>
         </div>
-        {isAdmin && (
-          <Button variant="outline" onClick={() => setImportOpen(true)}>
-            <Upload className="h-4 w-4 mr-2" />
-            Import
+        <div className="flex flex-wrap items-center gap-2">
+          {isAdmin && (
+            <Button variant="outline" onClick={() => setImportOpen(true)}>
+              <Upload className="h-4 w-4 mr-2" />
+              Import
+            </Button>
+          )}
+          {canLogJob && <NewJobButton onCreated={() => refetch()} className="w-full sm:w-auto" />}
+          <Button onClick={() => setShowNewLeadForm(true)} className="w-full sm:w-auto">
+            <Plus className="h-4 w-4 mr-2" />
+            New Lead
           </Button>
-        )}
-        {canLogJob && <NewJobButton onCreated={() => refetch()} className="w-full sm:w-auto" />}
-        <Button onClick={() => setShowNewLeadForm(true)} className="w-full sm:w-auto">
-          <Plus className="h-4 w-4 mr-2" />
-          New Lead
-        </Button>
+        </div>
       </div>
 
       {/* Search and Filters */}
@@ -349,7 +353,7 @@ export function LeadsPage() {
           <div className="relative flex-1">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
-              placeholder="Search leads..."
+              placeholder="Search jobs..."
               value={searchTerm}
               onChange={(e) => { setSearchTerm(e.target.value); setSelectedIds(new Set()) }}
               className="pl-10"
