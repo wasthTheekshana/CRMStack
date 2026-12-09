@@ -225,14 +225,20 @@ export function summarize(rows: JobReportRow[], canSeePrice: (r: JobReportRow) =
   }
 }
 
-export interface ReportFilter { track?: string; division?: string; omId?: string; from?: string; to?: string }
+export interface ReportFilter {
+  track?: string; division?: string; omId?: string; stage?: string; status?: string; from?: string; to?: string
+}
 
 /** Overview filters. `from` and `to` are inclusive YYYY-MM-DD bounds on the job's creation date. */
 export function filterRows(rows: JobReportRow[], f: ReportFilter): JobReportRow[] {
   return rows.filter((r) =>
     (!f.track || r.track === f.track) && (!f.division || r.division === f.division) && (!f.omId || r.omId === f.omId) &&
+    (!f.stage || r.stage === f.stage) && (!f.status || r.status === f.status) &&
     (!f.from || r.createdAt >= f.from) && (!f.to || r.createdAt <= f.to))
 }
+
+/** Statuses that exist among these jobs, for the status filter's choices. */
+export const distinctStatuses = (rows: JobReportRow[]): string[] => [...new Set(rows.map((r) => r.status))].sort()
 
 /** Validates admin-edited alert lead times. Lists are de-duplicated and sorted largest first. */
 export function validateAlertConfig(v: unknown): { ok: true; value: AlertConfig } | { ok: false; error: string } {

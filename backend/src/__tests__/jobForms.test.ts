@@ -29,7 +29,7 @@ describe('validateJobForms', () => {
     expect(validateJobForms({ special: { hidden: [], extra: [field({ type: 'select', options: ['A', 'B'] })] } }).ok).toBe(true)
   })
   it('hides only optional built-ins', () => {
-    expect(HIDEABLE.regular).toEqual(['jobType', 'company'])
+    expect(HIDEABLE.regular).toEqual(['jobType', 'company', 'customerType', 'promotedBy', 'comments'])
     expect(HIDEABLE.petty).toContain('advanceChequeAmount')
   })
 })

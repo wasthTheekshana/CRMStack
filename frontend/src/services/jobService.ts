@@ -68,6 +68,7 @@ export interface SpecialJobExtras {
   inspectedBy?:         string
   quotationPreparedBy?: string
   promotedBy?:          string
+  comments?:            string
 }
 
 export interface JobDetail extends SpecialJobExtras {
@@ -177,9 +178,16 @@ export interface JobOverview {
   stages: StageSummary[]
   conversion: { quotationsSent: number; awarded: number; lost: number }
   alerts: JobAlert[]
+  /** Choices for the filters: what exists among the jobs this user may see. */
+  statuses: string[]
+  operationManagers: { id: string; displayName: string }[]
 }
 
-export const fetchOverview = (filter: { track?: string; division?: string } = {}) => {
+export interface OverviewFilter {
+  track?: string; division?: string; omId?: string; stage?: string; status?: string; from?: string; to?: string
+}
+
+export const fetchOverview = (filter: OverviewFilter = {}) => {
   const qs = new URLSearchParams(Object.entries(filter).filter(([, v]) => v) as [string, string][]).toString()
   return apiFetch<JobOverview>(`/api/jobs/overview${qs ? `?${qs}` : ''}`)
 }

@@ -144,6 +144,7 @@ export function JobWorkflowPanel({ leadId, onChanged }: Props) {
           <span key={f.id} className="contents"><dt className="text-muted-foreground">{f.label}</dt><dd>{String(f.value)}</dd></span>
         ))}
         {job.quotationPreparedBy && (<><dt className="text-muted-foreground">Quotation prepared by</dt><dd>{job.quotationPreparedBy}</dd></>)}
+        {job.comments && (<><dt className="text-muted-foreground">Comments</dt><dd className="whitespace-pre-wrap break-words">{job.comments}</dd></>)}
         {job.rejectReason && (<><dt className="text-muted-foreground">Rejected because</dt><dd>{job.rejectReason}</dd></>)}
         {job.lossReason && (<><dt className="text-muted-foreground">Lost because</dt><dd>{job.lossReason}</dd></>)}
       </dl>

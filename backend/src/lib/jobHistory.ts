@@ -3,6 +3,8 @@
  * The files have title rows above a header row, one sheet per month, and slightly different columns
  * for Regular and Special jobs, so columns are located by header name.
  */
+import { DEFAULT_LOOKUP_LISTS } from './lookupLists'
+
 export type HistoryTrack = 'regular' | 'special'
 
 export interface HistoryRecord {
@@ -105,6 +107,31 @@ export function parseHistorySheet(track: HistoryTrack, sheet: string, rows: unkn
     })
   }
   return out
+}
+
+// How the sheets spell each source, keyed by letters and digits only, mapped to the dropdown names.
+const SOURCE_SPELLINGS: Record<string, string> = {
+  PERSONAL: 'Personal Contact', PERSONALCONTACT: 'Personal Contact',
+  DIRECTCALL: 'Direct Call', CALL: 'Direct Call', PHONE: 'Direct Call',
+  EMAIL: 'Email', DIRECTMAIL: 'Email', DIRECTEMAIL: 'Email', MAIL: 'Email',
+  FB: 'Facebook', FACEBOOK: 'Facebook', INSTA: 'Instagram', INSTAGRAM: 'Instagram', IG: 'Instagram',
+  BNI: 'BNI', MESSENGER: 'Messenger', OFFICE: 'Office', TENDER: 'Tender',
+  CUSTOMERINQUIRY: 'Customer Inquiry', CUSTOMERINQURY: 'Customer Inquiry', CUSTOMER: 'Customer Inquiry', FMI: 'FMI',
+  KAPRUKA: 'Kapruka', INVOICINGONLY: 'Invoicing only',
+}
+
+/**
+ * An imported inquiry source written the way AES's dropdown names it. Special has "Direct Email", Regular has
+ * "Email". A name that matches nothing is kept as written so no information is lost.
+ */
+export function mapHistorySource(raw: string | null | undefined, track: HistoryTrack): string | null {
+  const s = (raw ?? '').trim()
+  if (!s) return null
+  const mapped = SOURCE_SPELLINGS[key(s)]
+  if (!mapped) return s
+  const list = track === 'regular' ? DEFAULT_LOOKUP_LISTS.regularInquirySources : DEFAULT_LOOKUP_LISTS.inquirySources
+  if (list.some((i) => i.name === mapped)) return mapped
+  return mapped === 'Email' ? 'Direct Email' : s
 }
 
 /** The year a sheet belongs to: a trailing two digit year in its name ("JAN-26"), otherwise the file's default year. */

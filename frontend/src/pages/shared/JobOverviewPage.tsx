@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useAuthStore } from '@/store/authStore'
 import {
@@ -18,6 +19,13 @@ export function JobOverviewPage() {
   const role = useAuthStore((s) => s.userProfile?.role)
   const [track, setTrack]       = useState(ALL)
   const [division, setDivision] = useState(ALL)
+  const [omId, setOmId]         = useState(ALL)
+  const [stage, setStage]       = useState(ALL)
+  const [status, setStatus]     = useState(ALL)
+  const [from, setFrom]         = useState('')
+  const [to, setTo]             = useState('')
+  // The filter choices come from the first (unfiltered) answer, so picking one does not shrink the others.
+  const [options, setOptions]   = useState<{ statuses: string[]; oms: JobOverview['operationManagers']; stages: string[] } | null>(null)
   const [data, setData]         = useState<JobOverview | null>(null)
   const [loading, setLoading]   = useState(true)
   const [error, setError]       = useState<string | null>(null)
@@ -26,12 +34,25 @@ export function JobOverviewPage() {
   useEffect(() => {
     let live = true
     setLoading(true)
-    fetchOverview({ track: track === ALL ? undefined : track, division: division === ALL ? undefined : division })
-      .then((d) => { if (live) { setData(d); setError(null) } })
+    const pick = (v: string) => (v === ALL || v === '' ? undefined : v)
+    fetchOverview({
+      track: pick(track), division: pick(division), omId: pick(omId), stage: pick(stage), status: pick(status),
+      from: pick(from), to: pick(to),
+    })
+      .then((d) => {
+        if (!live) return
+        setData(d); setError(null)
+        setOptions((o) => o ?? { statuses: d.statuses, oms: d.operationManagers, stages: d.stages.map((s) => s.stage) })
+      })
       .catch((e) => { if (live) setError(e instanceof Error ? e.message : 'Could not load the overview') })
       .finally(() => { if (live) setLoading(false) })
     return () => { live = false }
-  }, [track, division])
+  }, [track, division, omId, stage, status, from, to])
+
+  const filtered = [track, division, omId, stage, status].some((v) => v !== ALL) || from !== '' || to !== ''
+  const clearFilters = () => {
+    setTrack(ALL); setDivision(ALL); setOmId(ALL); setStage(ALL); setStatus(ALL); setFrom(''); setTo('')
+  }
 
   const exportReport = async (name: ReportName, format: 'csv' | 'xlsx' = 'csv') => {
     setBusy(`${name}.${format}`)
@@ -69,6 +90,39 @@ export function JobOverviewPage() {
             </SelectContent>
           </Select>
         </div>
+      </div>
+
+      <div className="flex flex-wrap items-end gap-2" aria-label="Filters">
+        {role !== 'om' && (options?.oms.length ?? 0) > 0 && (
+          <Select value={omId} onValueChange={setOmId}>
+            <SelectTrigger className="w-48" aria-label="Operation Manager"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>All Operation Managers</SelectItem>
+              {options?.oms.map((o) => <SelectItem key={o.id} value={o.id}>{o.displayName}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        )}
+        <Select value={stage} onValueChange={setStage}>
+          <SelectTrigger className="w-48" aria-label="Stage"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>All stages</SelectItem>
+            {options?.stages.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <Select value={status} onValueChange={setStatus}>
+          <SelectTrigger className="w-52" aria-label="Status"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>All statuses</SelectItem>
+            {options?.statuses.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <label className="text-xs text-muted-foreground">Logged from
+          <Input type="date" className="mt-1 w-40" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} />
+        </label>
+        <label className="text-xs text-muted-foreground">to
+          <Input type="date" className="mt-1 w-40" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} />
+        </label>
+        {filtered && <Button variant="ghost" size="sm" onClick={clearFilters}>Clear filters</Button>}
       </div>
 
       {error && <p className="text-sm text-red-600">{error}</p>}

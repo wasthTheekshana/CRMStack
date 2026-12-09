@@ -8,6 +8,16 @@ import type { JobReportRow } from '../lib/jobReports';
  * admin and sales see every job, an OM the jobs assigned to them, other roles their stages.
  * latest_amount is returned for every row; the caller must blank it where the viewer may not see prices.
  */
+/** Display names for the Operation Managers a viewer's jobs are assigned to (for the overview filter). */
+export async function findOmNames(tenantId: string, ids: string[]): Promise<{ id: string; displayName: string }[]> {
+  if (ids.length === 0) return [];
+  const r = await query(
+    `SELECT id, display_name FROM users WHERE tenant_id = $1 AND id = ANY($2::uuid[]) ORDER BY display_name`,
+    [tenantId, ids],
+  );
+  return r.rows.map((x) => ({ id: x.id as string, displayName: x.display_name as string }));
+}
+
 export async function findJobReportRows(tenantId: string, userId: string, role: Role): Promise<JobReportRow[]> {
   const params: unknown[] = [tenantId];
   let scope = '';

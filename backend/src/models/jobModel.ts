@@ -36,7 +36,8 @@ export const mapJob = (r: Record<string, unknown>) => ({
   inspectedBy:     (r.inspected_by as string | null) ?? null,
   quotationPreparedBy: (r.quotation_prepared_by as string | null) ?? null,
   promotedBy:      (r.promoted_by as string | null) ?? null,
-  jobType:         (r.job_type as string | null) ?? null,
+  comments:        (r.comments as string | null) ?? null,
+  jobType:        (r.job_type as string | null) ?? null,
   advanceChequeAmount: r.advance_cheque_amount == null ? null : Number(r.advance_cheque_amount),
   ownerId:         (r.owner_id as string | undefined),
 });
@@ -88,13 +89,14 @@ export async function insertJobWithLead(p: {
     await client.query(
       `INSERT INTO lead_jobs
          (lead_id, tenant_id, track, serial_no, division, om_id, inquiry_source_id, stage, status,
-          company, customer_type, inspected_by, quotation_prepared_by, promoted_by, job_type, advance_cheque_amount)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+          company, customer_type, inspected_by, quotation_prepared_by, promoted_by, job_type, advance_cheque_amount, comments)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
       [leadId, p.tenantId, p.track, serialNo, p.input.division, p.input.omId,
        p.input.inquirySourceId, p.stage, p.status,
        p.input.company ?? null, p.input.customerType ?? null, p.input.inspectedBy ?? null,
        p.input.quotationPreparedBy ?? null, p.input.promotedBy ?? null,
-       p.track === 'regular' ? (p.input.jobType ?? 'New Site') : null, p.input.advanceChequeAmount ?? null],
+       p.track === 'regular' ? (p.input.jobType ?? 'New Site') : null, p.input.advanceChequeAmount ?? null,
+       p.input.comments ?? null],
     );
     await client.query('COMMIT');
     return { leadId, serialNo };

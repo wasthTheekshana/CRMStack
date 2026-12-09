@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import { pool, query } from '../config/db';
-import { parseHistorySheet, sheetYear, HistoryRecord, HistoryTrack } from '../lib/jobHistory';
+import { parseHistorySheet, sheetYear, mapHistorySource, HistoryRecord, HistoryTrack } from '../lib/jobHistory';
 import { toXlsxBuffer } from '../lib/xlsxExport';
 import { recordAudit, actorOf } from '../lib/audit';
 
@@ -25,7 +25,9 @@ const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 function shape(r: Record<string, unknown>) {
   return {
     id: r.id, track: r.track, year: r.year, sheet: r.sheet, date: r.job_day, refNo: r.ref_no, inqNo: r.inq_no, jobNo: r.job_no,
-    client: r.client, finalRate: num(r.final_rate), rate1: num(r.rate1), rate2: num(r.rate2), source: r.source,
+    // Sheets spell sources their own way; show them as AES's dropdown names them.
+    client: r.client, finalRate: num(r.final_rate), rate1: num(r.rate1), rate2: num(r.rate2),
+    source: mapHistorySource(r.source as string | null, r.track as HistoryTrack),
     promotedBy: r.promoted_by, jobType: r.job_type, company: r.company, quotationStatus: r.quotation_status,
     opm: r.opm, confirmation: r.confirmation, siteCode: r.site_code, comments: r.comments,
   };

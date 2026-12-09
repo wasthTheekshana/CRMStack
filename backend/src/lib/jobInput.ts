@@ -14,11 +14,13 @@ export interface NewJobInput {
   solution:        string
   /** AES or ABL, on every job type. */
   company?:             string
-  // Special and Pest Control only (scope document 5.4). Absent on Regular jobs.
+  /** New or Regular (existing) customer, who promoted the job, and free comments: every job type. */
   customerType?:       string
+  promotedBy?:          string
+  comments?:            string
+  // Special and Pest Control only (scope document 5.4).
   inspectedBy?:         string
   quotationPreparedBy?: string
-  promotedBy?:          string
   advanceChequeAmount?: number
   // Regular jobs: recorded only; both types follow every stage (AES answer to Q1).
   jobType?:            string
@@ -34,6 +36,7 @@ const REQUIRED = [
 ] as const
 
 const MAX_LEN = 500
+const MAX_COMMENTS = 2000
 
 export function validateNewJob(
   body: unknown,
@@ -68,8 +71,25 @@ export function validateNewJob(
   }
   const company = hidden.includes('company') ? 'AES' : companyRaw
 
+  // Optional on every job type; the admin may hide each on a form.
+  const customerType = typeof src.customerType === 'string' ? src.customerType.trim() : ''
+  if (customerType && !(CUSTOMER_TYPES as readonly string[]).includes(customerType)) {
+    return { ok: false, error: `customerType must be one of: ${CUSTOMER_TYPES.join(', ')}` }
+  }
+  const promotedBy = typeof src.promotedBy === 'string' ? src.promotedBy.trim() : ''
+  if (promotedBy.length > MAX_LEN) return { ok: false, error: `promotedBy must be at most ${MAX_LEN} characters` }
+  const comments = typeof src.comments === 'string' ? src.comments.trim() : ''
+  if (comments.length > MAX_COMMENTS) return { ok: false, error: `comments must be at most ${MAX_COMMENTS} characters` }
+  const keep = (k: string, v: string) => (v && !hidden.includes(k) ? { [k]: v } : {})
+
   const companyId = typeof src.companyId === 'string' && src.companyId.trim() ? src.companyId.trim() : undefined
-  return { ok: true, value: { ...(out as unknown as NewJobInput), jobType, company, ...(companyId ? { companyId } : {}) } }
+  return {
+    ok: true,
+    value: {
+      ...(out as unknown as NewJobInput), jobType, company, ...(companyId ? { companyId } : {}),
+      ...keep('customerType', customerType), ...keep('promotedBy', promotedBy), ...keep('comments', comments),
+    },
+  }
 }
 
 /** Special intake: the common fields plus the optional Special-only columns. */
@@ -85,12 +105,8 @@ export function validateNewSpecialJob(
     return v ? v : undefined
   }
 
-  const customerType = text('customerType')
-  if (customerType && !(CUSTOMER_TYPES as readonly string[]).includes(customerType)) {
-    return { ok: false, error: `customerType must be one of: ${CUSTOMER_TYPES.join(', ')}` }
-  }
   const optional: Record<string, string | undefined> = {
-    inspectedBy: text('inspectedBy'), quotationPreparedBy: text('quotationPreparedBy'), promotedBy: text('promotedBy'),
+    inspectedBy: text('inspectedBy'), quotationPreparedBy: text('quotationPreparedBy'),
   }
   for (const [k, v] of Object.entries(optional)) {
     if (v && v.length > MAX_LEN) return { ok: false, error: `${k} must be at most ${MAX_LEN} characters` }
@@ -109,7 +125,6 @@ export function validateNewSpecialJob(
     ok: true,
     value: {
       ...common.value,
-      ...(customerType && kept('customerType') ? { customerType } : {}),
       ...picked,
       ...(advanceChequeAmount !== undefined && kept('advanceChequeAmount') ? { advanceChequeAmount } : {}),
     },

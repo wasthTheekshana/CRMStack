@@ -3,10 +3,10 @@ import { toXlsxBuffer } from '../lib/xlsxExport';
 import { Request, Response } from 'express';
 import { canViewPrice } from '../lib/pricing';
 import {
-  REPORT_COLUMNS, REPORT_NAMES, ReportName, computeAlerts, filterRows, reportAllowed, reportRows, summarize, toCsv,
-  JobReportRow,
+  REPORT_COLUMNS, REPORT_NAMES, ReportName, computeAlerts, distinctStatuses, filterRows, reportAllowed, reportRows,
+  summarize, toCsv, JobReportRow,
 } from '../lib/jobReports';
-import { findJobReportRows } from '../models/jobReportModel';
+import { findJobReportRows, findOmNames } from '../models/jobReportModel';
 import { findConfigByTenantId } from '../models/tenantConfigModel';
 import { deliverJobAlerts } from '../services/jobAlertService';
 
@@ -19,7 +19,7 @@ export async function getOverview(req: Request, res: Response) {
   try {
     const { role, userId, tenantId } = req.user!;
     const filter = { track: str(req.query.track), division: str(req.query.division), omId: str(req.query.omId),
-      from: str(req.query.from), to: str(req.query.to) };
+      stage: str(req.query.stage), status: str(req.query.status), from: str(req.query.from), to: str(req.query.to) };
     if (!isDate(filter.from) || !isDate(filter.to)) {
       res.status(400).json({ error: 'from and to must be dates written YYYY-MM-DD' });
       return;
@@ -31,6 +31,9 @@ export async function getOverview(req: Request, res: Response) {
     const rows = filterRows(safe, filter);
     res.json({
       ...summarize(rows, (r) => canViewPrice(role, r.stage, r.track)),
+      // Choices for the filters come from every job this role can see, not the filtered ones.
+      statuses: distinctStatuses(safe),
+      operationManagers: await findOmNames(tenantId, [...new Set(safe.map((r) => r.omId).filter(Boolean))]),
       // Alerts always look at every job the role can see, whatever the dashboard filter.
       alerts: computeAlerts(safe, today(), role, (await findConfigByTenantId(tenantId))?.alertConfig),
     });

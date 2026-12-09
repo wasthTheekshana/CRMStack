@@ -80,7 +80,10 @@ export function NewRegularJobDialog({ open, onClose, onCreated, track = 'regular
       }
       const { leadId, serialNo } = special
         ? await createSpecialJob({ ...form, ...extras, extra }, track === 'petty' ? 'petty' : 'special')
-        : await createRegularJob({ ...form, company: extras.company, ...(shown('jobType') ? { jobType } : {}), extra })
+        : await createRegularJob({
+            ...form, company: extras.company, ...(shown('jobType') ? { jobType } : {}),
+            customerType: extras.customerType, promotedBy: extras.promotedBy, comments: extras.comments, extra,
+          })
       toast.success(`${trackLabel} inquiry ${track === 'petty' ? 'P' : special ? 'S' : 'R'}-${serialNo} logged`)
       onCreated(leadId, serialNo)
       onClose()
@@ -175,20 +178,45 @@ export function NewRegularJobDialog({ open, onClose, onCreated, track = 'regular
             </div>
           )}
 
+          {(shown('customerType') || shown('promotedBy') || shown('comments')) && (
+            <div className="space-y-3 rounded-md border p-3">
+              <p className="text-xs text-muted-foreground">Optional details</p>
+              {shown('customerType') && (
+                <div className="space-y-1.5">
+                  <Label>Customer</Label>
+                  <Select value={extras.customerType ?? ''} onValueChange={(v) => setExtras((x) => ({ ...x, customerType: v }))}>
+                    <SelectTrigger><SelectValue placeholder="New or existing customer" /></SelectTrigger>
+                    <SelectContent>
+                      {CUSTOMER_TYPES.map((c) => <SelectItem key={c} value={c}>{c === 'Regular' ? 'Regular (existing)' : c}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+              {shown('promotedBy') && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="job-promotedBy">Job promoted by</Label>
+                  <Input id="job-promotedBy" value={extras.promotedBy ?? ''} maxLength={500}
+                    onChange={(e) => setExtras((x) => ({ ...x, promotedBy: e.target.value }))} />
+                </div>
+              )}
+              {shown('comments') && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="job-comments">Comments</Label>
+                  <textarea id="job-comments" rows={3} maxLength={2000} value={extras.comments ?? ''}
+                    className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    onChange={(e) => setExtras((x) => ({ ...x, comments: e.target.value }))} />
+                </div>
+              )}
+            </div>
+          )}
+
           {special && (
             <div className="space-y-3 rounded-md border p-3">
               <p className="text-xs text-muted-foreground">Optional details from the job sheet</p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {companySelect}
-                {shown('customerType') && <div className="space-y-1.5">
-                  <Label>Customer</Label>
-                  <Select value={extras.customerType ?? ''} onValueChange={(v) => setExtras((x) => ({ ...x, customerType: v }))}>
-                    <SelectTrigger><SelectValue placeholder="New or regular" /></SelectTrigger>
-                    <SelectContent>{CUSTOMER_TYPES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
-                  </Select>
-                </div>}
               </div>
-              {([['promotedBy', 'Job promoted by'], ['inspectedBy', 'Job inspected by'], ['quotationPreparedBy', 'Quotation prepared by']] as const).filter(([k]) => shown(k)).map(([k, label]) => (
+              {([['inspectedBy', 'Job inspected by'], ['quotationPreparedBy', 'Quotation prepared by']] as const).filter(([k]) => shown(k)).map(([k, label]) => (
                 <div key={k} className="space-y-1.5">
                   <Label htmlFor={`job-${k}`}>{label}</Label>
                   <Input id={`job-${k}`} value={extras[k] ?? ''} maxLength={500}
