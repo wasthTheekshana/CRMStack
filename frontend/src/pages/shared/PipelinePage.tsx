@@ -1,10 +1,10 @@
 import { useState, useEffect, useMemo } from 'react'
-import { Plus, Loader2, Filter } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { Loader2, Filter } from 'lucide-react'
 import { KanbanBoard } from '@/components/kanban/KanbanBoard'
-import { LeadForm } from '@/components/leads/LeadForm'
+import { NewJobButton } from '@/components/jobs/NewJobButton'
+import { JOB_TRACK_OPTIONS, ROLE_QUEUES, matchesJobTrack, matchesRoleQueue } from '@/lib/jobFilter'
 import { useLeads } from '@/hooks/useLeads'
-import { useIsAdmin } from '@/store/authStore'
+import { useIsAdmin, useIsSales } from '@/store/authStore'
 import { getSalesUsers } from '@/lib/api/collections'
 import { User } from '@/types'
 import {
@@ -17,9 +17,12 @@ import {
 import { Badge } from '@/components/ui/badge'
 
 export function PipelinePage() {
-  const [showNewLeadForm, setShowNewLeadForm] = useState(false)
-  const { leads, isLoading, updateLeadStage, updateLead, deleteLead, createLead, updateLeadPosition, refetch } = useLeads()
+  const { leads, isLoading, updateLeadStage, updateLead, deleteLead, updateLeadPosition, refetch } = useLeads()
   const isAdmin = useIsAdmin()
+  const isSales = useIsSales()
+  const canLogJob = isAdmin || isSales
+  const [selectedRole, setSelectedRole] = useState<string>('all')
+  const [selectedJob, setSelectedJob] = useState<string>('all')
   const [salesUsers, setSalesUsers] = useState<User[]>([])
   const [selectedSalesPerson, setSelectedSalesPerson] = useState<string>('all')
 
@@ -28,8 +31,7 @@ export function PipelinePage() {
     if (!isAdmin) return
     const fetchSalesUsers = async () => {
       try {
-        const users = await getSalesUsers()
-        setSalesUsers(users)
+        setSalesUsers(await getSalesUsers())
       } catch (error) {
         console.error('Error fetching sales users:', error)
       }
@@ -39,11 +41,13 @@ export function PipelinePage() {
 
   // Filter leads by selected salesperson
   const filteredLeads = useMemo(() => {
-    if (!isAdmin || selectedSalesPerson === 'all') {
-      return leads
-    }
-    return leads.filter(lead => lead.ownerId === selectedSalesPerson)
-  }, [leads, selectedSalesPerson, isAdmin])
+    return leads.filter((lead) => {
+      if (!matchesJobTrack(lead, selectedJob)) return false
+      if (!isAdmin) return true
+      if (selectedSalesPerson !== 'all' && lead.ownerId !== selectedSalesPerson) return false
+      return matchesRoleQueue(lead, selectedRole)
+    })
+  }, [leads, selectedSalesPerson, selectedRole, selectedJob, isAdmin])
 
   // Get selected salesperson name for display
   const selectedSalesPersonName = useMemo(() => {
@@ -85,12 +89,37 @@ export function PipelinePage() {
     <div className="space-y-4 md:space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl md:text-2xl font-bold">Sales Pipeline</h1>
+          <h1 className="text-xl md:text-2xl font-bold">Pipeline</h1>
           <p className="text-sm text-muted-foreground">
             Drag and drop deals to update their stage
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
+          {/* Job type filter */}
+          <Select value={selectedJob} onValueChange={setSelectedJob}>
+            <SelectTrigger className="w-[150px]" aria-label="Filter by job type">
+              <SelectValue placeholder="Job type" />
+            </SelectTrigger>
+            <SelectContent>
+              {JOB_TRACK_OPTIONS.map((o) => (
+                <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {/* Role filter - Admin only */}
+          {isAdmin && (
+            <Select value={selectedRole} onValueChange={setSelectedRole}>
+              <SelectTrigger className="w-[150px]" aria-label="Filter by role">
+                <SelectValue placeholder="Role" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Roles</SelectItem>
+                {ROLE_QUEUES.map((r) => (
+                  <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
           {/* Salesperson Filter - Admin only */}
           {isAdmin && (
             <div className="flex items-center gap-2">
@@ -110,10 +139,7 @@ export function PipelinePage() {
               </Select>
             </div>
           )}
-          <Button onClick={() => setShowNewLeadForm(true)} className="w-full sm:w-auto">
-            <Plus className="h-4 w-4 mr-2" />
-            New Deal
-          </Button>
+          {canLogJob && <NewJobButton onCreated={() => refetch()} className="w-full sm:w-auto" />}
         </div>
       </div>
 
@@ -162,12 +188,6 @@ export function PipelinePage() {
         onPositionChange={async (leadId, newPosition) => {
           await updateLeadPosition(leadId, newPosition)
         }}
-      />
-
-      <LeadForm
-        open={showNewLeadForm}
-        onClose={() => setShowNewLeadForm(false)}
-        onSave={createLead}
       />
     </div>
   )

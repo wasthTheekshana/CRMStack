@@ -7,7 +7,9 @@ import {
   Target,
   Loader2,
   Filter,
+  BarChart3,
 } from 'lucide-react'
+import { JobOverviewCard } from '@/components/jobs/JobOverviewCard'
 import { KPICard } from '@/components/dashboard/KPICard'
 import { TopCustomers } from '@/components/dashboard/TopCustomers'
 import { RecentActivities } from '@/components/dashboard/RecentActivities'
@@ -30,6 +32,7 @@ import { useDashboardStore } from '@/store/dashboardStore'
 import { useSalesStages, useCustomFields } from '@/store/tenantStore'
 import { formatCurrency, formatCompactNumber } from '@/lib/utils/formatters'
 import { getSalesUsers } from '@/lib/api/collections'
+import { JOB_TRACK_OPTIONS, matchesJobTrack } from '@/lib/jobFilter'
 import { User } from '@/types'
 import {
   Select,
@@ -43,7 +46,7 @@ import { Badge } from '@/components/ui/badge'
 export function AdminDashboard() {
   const { leads, isLoading } = useLeads()
   const [salesUsers, setSalesUsers] = useState<User[]>([])
-  const [selectedSalesPerson, setSelectedSalesPerson] = useState<string>('all')
+  const [selectedJob, setSelectedJob] = useState<string>('all')
   const { settings } = useDashboardStore()
   const salesStages = useSalesStages()
   const cfConfigs = useCustomFields()
@@ -63,20 +66,12 @@ export function AdminDashboard() {
     fetchSalesUsers()
   }, [])
 
-  // Filter leads by selected salesperson
-  const filteredLeads = useMemo(() => {
-    if (selectedSalesPerson === 'all') {
-      return leads
-    }
-    return leads.filter(lead => lead.ownerId === selectedSalesPerson)
-  }, [leads, selectedSalesPerson])
-
-  // Get selected salesperson name for display
-  const selectedSalesPersonName = useMemo(() => {
-    if (selectedSalesPerson === 'all') return 'All Sales Reps'
-    const user = salesUsers.find(u => u.uid === selectedSalesPerson)
-    return user?.displayName || 'Unknown'
-  }, [selectedSalesPerson, salesUsers])
+  // Filter leads by the chosen job type (Regular / Special / Pest Control)
+  const filteredLeads = useMemo(
+    () => leads.filter((lead) => matchesJobTrack(lead, selectedJob)),
+    [leads, selectedJob]
+  )
+  const selectedJobLabel = JOB_TRACK_OPTIONS.find((o) => o.value === selectedJob)?.label ?? 'All Jobs'
 
   // Calculate KPIs and data based on filtered leads
   const kpis = useKPIs(filteredLeads)
@@ -91,7 +86,7 @@ export function AdminDashboard() {
   const selectedStageStillValid = salesStages.some(s => s.name === teamKpiStage)
   const effectiveTeamKpiStage = selectedStageStillValid ? teamKpiStage : (salesStages[0]?.name || '')
   // Respects the same rep filter as the rest of the dashboard (filteredLeads), rather
-  // than aggregating every rep regardless of the "Filter by rep" selection above.
+  // than aggregating every job type regardless of the job filter above.
   const teamMemberStageTotals = useTeamMemberStageKpi(
     filteredLeads,
     salesUsers,
@@ -115,25 +110,25 @@ export function AdminDashboard() {
     <div className="space-y-4 md:space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h1 className="text-xl md:text-2xl font-bold">Admin Dashboard</h1>
+          <h1 className="flex items-center gap-3 text-xl md:text-2xl font-bold">
+            <BarChart3 className="h-7 w-7 text-blue-600" />
+            Admin Dashboard
+          </h1>
           <p className="text-sm text-muted-foreground">
             Overview of all sales activities and performance
           </p>
         </div>
         <div className="flex items-center gap-2">
-          {/* Salesperson Filter */}
+          {/* Job type filter */}
           <div className="flex items-center gap-2">
             <Filter className="h-4 w-4 text-muted-foreground" />
-            <Select value={selectedSalesPerson} onValueChange={setSelectedSalesPerson}>
-              <SelectTrigger className="w-[180px]">
-                <SelectValue placeholder="Filter by rep" />
+            <Select value={selectedJob} onValueChange={setSelectedJob}>
+              <SelectTrigger className="w-[180px]" aria-label="Filter by job type">
+                <SelectValue placeholder="Filter by job" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All Sales Reps</SelectItem>
-                {salesUsers.map((user) => (
-                  <SelectItem key={user.uid} value={user.uid}>
-                    {user.displayName}
-                  </SelectItem>
+                {JOB_TRACK_OPTIONS.map((o) => (
+                  <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
                 ))}
               </SelectContent>
             </Select>
@@ -143,14 +138,14 @@ export function AdminDashboard() {
       </div>
 
       {/* Active Filter Badge */}
-      {selectedSalesPerson !== 'all' && (
+      {selectedJob !== 'all' && (
         <div className="flex items-center gap-2">
           <Badge variant="secondary" className="gap-1">
             <Filter className="h-3 w-3" />
-            Showing: {selectedSalesPersonName}
+            Showing: {selectedJobLabel}
           </Badge>
           <button
-            onClick={() => setSelectedSalesPerson('all')}
+            onClick={() => setSelectedJob('all')}
             className="text-xs text-muted-foreground hover:text-foreground underline"
           >
             Clear filter
@@ -205,6 +200,9 @@ export function AdminDashboard() {
           )}
         </div>
       )}
+
+      {/* Job summary and distribution, straight under the headline numbers */}
+      <JobOverviewCard />
 
       {/* Charts Row 1 */}
       {(settings.sections.pipelineByStage || settings.sections.revenueBySolution) && (

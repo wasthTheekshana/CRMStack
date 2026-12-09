@@ -1,5 +1,6 @@
 import { TrendingUp, TrendingDown } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
+import { Sparkline } from '@/components/ui/sparkline'
 import { cn } from '@/lib/utils/cn'
 
 interface KPICardProps {
@@ -13,11 +14,11 @@ interface KPICardProps {
 }
 
 const colorSchemes = {
-  blue: 'bg-blue-50 text-blue-600 border-blue-200',
-  green: 'bg-green-50 text-green-600 border-green-200',
-  purple: 'bg-purple-50 text-purple-600 border-purple-200',
-  orange: 'bg-orange-50 text-orange-600 border-orange-200',
-  red: 'bg-red-50 text-red-600 border-red-200',
+  blue: 'bg-gradient-to-br from-blue-50 to-sky-100/70 border-blue-200',
+  green: 'bg-gradient-to-br from-green-50 to-emerald-100/70 border-green-200',
+  purple: 'bg-gradient-to-br from-purple-50 to-violet-100/70 border-purple-200',
+  orange: 'bg-gradient-to-br from-orange-50 to-amber-100/70 border-orange-200',
+  red: 'bg-gradient-to-br from-red-50 to-rose-100/70 border-red-200',
 }
 
 const iconColors = {
@@ -26,6 +27,14 @@ const iconColors = {
   purple: 'bg-purple-100 text-purple-600',
   orange: 'bg-orange-100 text-orange-600',
   red: 'bg-red-100 text-red-600',
+}
+
+const lineColors = {
+  blue: '#3b82f6',
+  green: '#22c55e',
+  purple: '#8b5cf6',
+  orange: '#f97316',
+  red: '#ef4444',
 }
 
 export function KPICard({
@@ -40,18 +49,27 @@ export function KPICard({
   const isPositive = delta !== undefined && delta >= 0
 
   return (
-    <Card className={cn('border', colorSchemes[colorScheme], className)}>
-      <CardContent className="p-3 md:p-4 lg:p-6">
-        <div className="flex items-start justify-between gap-2">
-          <div className="space-y-1 md:space-y-2 min-w-0 flex-1">
-            <p className="text-xs md:text-sm font-medium text-muted-foreground truncate">
+    <Card className={cn('relative overflow-hidden border shadow-sm', colorSchemes[colorScheme], className)}>
+      <Sparkline
+        color={lineColors[colorScheme]}
+        className="pointer-events-none absolute bottom-0 right-0 h-12 w-2/5 opacity-80"
+      />
+      <CardContent className="relative p-3 md:p-4 lg:p-5">
+        <div className="flex items-start gap-3">
+          {icon && (
+            <div className={cn('p-2 md:p-3 rounded-xl flex-shrink-0 shadow-sm', iconColors[colorScheme])}>
+              {icon}
+            </div>
+          )}
+          <div className="space-y-0.5 md:space-y-1 min-w-0 flex-1">
+            <p className="text-xs md:text-sm font-medium text-slate-600 truncate">
               {title}
             </p>
-            <p className="text-lg md:text-xl lg:text-2xl font-bold break-all leading-tight">
+            <p className="text-xl md:text-2xl lg:text-3xl font-bold text-slate-900 break-all leading-tight">
               {value}
             </p>
             {subtitle && (
-              <p className="text-xs md:text-sm text-muted-foreground">
+              <p className="text-xs md:text-sm text-slate-500">
                 {subtitle}
               </p>
             )}
@@ -77,13 +95,9 @@ export function KPICard({
               </div>
             )}
           </div>
-          {icon && (
-            <div className={cn('p-2 md:p-3 rounded-lg flex-shrink-0', iconColors[colorScheme])}>
-              {icon}
-            </div>
-          )}
         </div>
       </CardContent>
     </Card>
   )
 }
+

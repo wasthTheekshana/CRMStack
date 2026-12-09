@@ -48,12 +48,11 @@ function NavItem({ to, icon, label, collapsed, onClick }: NavItemProps) {
       onClick={onClick}
       className={({ isActive }) =>
         cn(
-          'flex items-center gap-3 px-3 py-2.5 rounded-lg transition-colors',
-          'hover:bg-accent hover:text-accent-foreground',
+          'flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors',
           'active:scale-[0.98]',
           isActive
-            ? 'bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground'
-            : 'text-muted-foreground'
+            ? 'bg-blue-600 text-white shadow-md shadow-blue-900/30 hover:bg-blue-600'
+            : 'text-slate-300 hover:bg-white/10 hover:text-white'
         )
       }
     >
@@ -85,7 +84,7 @@ export function Sidebar({ collapsed, onToggle, isMobile, onCloseMobile }: Sideba
     {
       to: '/pipeline',
       icon: <Kanban className="h-5 w-5 flex-shrink-0" />,
-      label: 'Sales Pipeline',
+      label: 'Pipeline',
     },
     {
       to: '/analytics',
@@ -95,7 +94,7 @@ export function Sidebar({ collapsed, onToggle, isMobile, onCloseMobile }: Sideba
     {
       to: '/leads',
       icon: <Users className="h-5 w-5 flex-shrink-0" />,
-      label: 'Leads',
+      label: 'Jobs',
     },
     {
       to: '/companies',
@@ -176,13 +175,13 @@ export function Sidebar({ collapsed, onToggle, isMobile, onCloseMobile }: Sideba
   return (
     <aside
       className={cn(
-        'h-screen bg-card border-r flex flex-col',
+        'h-screen bg-gradient-to-b from-slate-950 via-slate-900 to-indigo-950 text-slate-300 border-r border-white/5 flex flex-col',
         isMobile ? 'w-72' : collapsed ? 'w-16' : 'w-64',
         'transition-all duration-300'
       )}
     >
       {/* Logo */}
-      <div className="flex items-center justify-between h-16 px-4 border-b">
+      <div className="flex items-center justify-between h-16 px-4 border-b border-white/10">
         <div className="flex items-center gap-3">
           <div className="h-8 w-8 flex-shrink-0 flex items-center justify-center">
             <img
@@ -207,7 +206,7 @@ export function Sidebar({ collapsed, onToggle, isMobile, onCloseMobile }: Sideba
             />
           </div>
           {showLabels && (
-            <span className="text-xl font-bold text-foreground">{companyName}</span>
+            <span className="text-xl font-bold tracking-wide text-white">{companyName}</span>
           )}
         </div>
         {/* Mobile close button */}
@@ -216,7 +215,7 @@ export function Sidebar({ collapsed, onToggle, isMobile, onCloseMobile }: Sideba
             variant="ghost"
             size="icon"
             onClick={onCloseMobile}
-            className="md:hidden"
+            className="md:hidden text-slate-300 hover:bg-white/10 hover:text-white"
           >
             <X className="h-5 w-5" />
           </Button>
@@ -236,9 +235,9 @@ export function Sidebar({ collapsed, onToggle, isMobile, onCloseMobile }: Sideba
 
         {isAdmin && (
           <>
-            <Separator className="my-4" />
+            <Separator className="my-4 bg-white/10" />
             <div className={cn('px-3 py-1', !showLabels && 'sr-only')}>
-              <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+              <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
                 Admin
               </span>
             </div>
@@ -255,11 +254,16 @@ export function Sidebar({ collapsed, onToggle, isMobile, onCloseMobile }: Sideba
       </nav>
 
       {/* User info */}
-      <div className="p-4 border-t">
+      <div className="p-3 border-t border-white/10">
         {showLabels && userProfile && (
-          <div className="mb-4">
-            <p className="text-sm font-medium truncate">{userProfile.displayName}</p>
-            <p className="text-xs text-muted-foreground capitalize">{userProfile.role}</p>
+          <div className="mb-3 flex items-center gap-3 rounded-xl bg-white/5 p-3">
+            <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-blue-600 font-semibold text-white">
+              {userProfile.displayName?.charAt(0).toUpperCase()}
+            </div>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-medium text-white">{userProfile.displayName}</p>
+              <p className="text-xs capitalize text-slate-400">{userProfile.role}</p>
+            </div>
           </div>
         )}
         {/* Only show collapse toggle on desktop */}
@@ -268,7 +272,7 @@ export function Sidebar({ collapsed, onToggle, isMobile, onCloseMobile }: Sideba
             variant="ghost"
             size="icon"
             onClick={onToggle}
-            className="w-full flex items-center justify-center"
+            className="w-full flex items-center justify-center text-slate-400 hover:bg-white/10 hover:text-white"
           >
             {collapsed ? (
               <ChevronRight className="h-4 w-4" />

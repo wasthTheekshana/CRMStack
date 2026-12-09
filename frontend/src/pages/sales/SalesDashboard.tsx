@@ -6,6 +6,7 @@ import {
   Target,
   Loader2,
 } from 'lucide-react'
+import { JobOverviewCard } from '@/components/jobs/JobOverviewCard'
 import { KPICard } from '@/components/dashboard/KPICard'
 import { TopCustomers } from '@/components/dashboard/TopCustomers'
 import { RecentActivities } from '@/components/dashboard/RecentActivities'
@@ -82,6 +83,8 @@ export function SalesDashboard() {
           className="col-span-2 md:col-span-1"
         />
       </div>
+
+      <JobOverviewCard />
 
       {/* Quick access: upcoming/pending tasks */}
       <UpcomingTasks />

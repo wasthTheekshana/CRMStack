@@ -11,7 +11,6 @@ import { ForgotPasswordPage }  from '@/pages/auth/ForgotPasswordPage'
 import { ResetPasswordPage }   from '@/pages/auth/ResetPasswordPage'
 import { TrialExpiredPage }    from '@/pages/auth/TrialExpiredPage'
 import { AdminDashboard } from '@/pages/admin/AdminDashboard'
-import { UrgentAlertsBanner } from '@/components/jobs/UrgentAlertsBanner'
 import { SalesDashboard } from '@/pages/sales/SalesDashboard'
 import { RepComparison } from '@/pages/admin/RepComparison'
 import { TeamActivity } from '@/pages/admin/TeamActivity'
@@ -41,10 +40,7 @@ function RoleBasedDashboard() {
   const { userProfile } = useAuthStore()
 
   return (
-    <>
-      <UrgentAlertsBanner />
-      {userProfile?.role === 'admin' ? <AdminDashboard /> : <SalesDashboard />}
-    </>
+    userProfile?.role === 'admin' ? <AdminDashboard /> : <SalesDashboard />
   )
 }
 

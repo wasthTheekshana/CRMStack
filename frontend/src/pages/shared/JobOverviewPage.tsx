@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import { AlertTriangle, Download, Loader2 } from 'lucide-react'
+import { AlertTriangle, Award, Briefcase, Download, FileSpreadsheet, FileText, Info, Layers, Loader2, XCircle, ClipboardList } from 'lucide-react'
+import { JobDistributionCard } from '@/components/jobs/JobDistributionCard'
+import { KPICard } from '@/components/dashboard/KPICard'
 import { toast } from 'sonner'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -69,7 +70,7 @@ export function JobOverviewPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">Job Overview</h1>
+          <h1 className="flex items-center gap-3 text-2xl font-bold"><ClipboardList className="h-7 w-7 text-purple-600" />Job Overview</h1>
           <p className="text-sm text-muted-foreground">Where every job stands, and what needs attention.</p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -130,65 +131,79 @@ export function JobOverviewPage() {
 
       {data && (
         <>
-          {reds.length > 0 && (
-            <div className="rounded-md border border-red-300 bg-red-50 p-3 text-red-900" role="alert">
-              <p className="flex items-center gap-2 font-semibold"><AlertTriangle className="h-4 w-4" />{reds.length} urgent</p>
-              <ul className="mt-1 space-y-0.5 text-sm">
-                {reds.map((a) => <li key={`${a.leadId}-${a.kind}`}><b>{a.ref}</b> {a.company}: {a.message}</li>)}
-              </ul>
-            </div>
-          )}
-          {ambers.length > 0 && (
-            <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-900">
-              <p className="font-semibold">{ambers.length} coming up</p>
-              <ul className="mt-1 space-y-0.5 text-sm">
-                {ambers.map((a) => <li key={`${a.leadId}-${a.kind}`}><b>{a.ref}</b> {a.company}: {a.message}</li>)}
-              </ul>
+          {(reds.length > 0 || ambers.length > 0) && (
+            <div className="space-y-2">
+              {reds.length > 0 && (
+                <div className="flex flex-wrap items-center gap-x-6 gap-y-1 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900" role="alert">
+                  <p className="flex items-center gap-2 font-semibold text-red-700"><AlertTriangle className="h-5 w-5" />{reds.length} Urgent {reds.length === 1 ? 'Job' : 'Jobs'}</p>
+                  {reds.map((a) => <span key={`${a.leadId}-${a.kind}`} className="border-l border-red-200 pl-6"><b>{a.ref} {a.company}:</b> {a.message}</span>)}
+                </div>
+              )}
+              {ambers.length > 0 && (
+                <div className="flex flex-wrap items-center gap-x-6 gap-y-1 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                  <p className="font-semibold text-amber-700">{ambers.length} Coming Up</p>
+                  {ambers.map((a) => <span key={`${a.leadId}-${a.kind}`} className="border-l border-amber-200 pl-6"><b>{a.ref} {a.company}:</b> {a.message}</span>)}
+                </div>
+              )}
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            <Card><CardHeader className="pb-1"><CardTitle className="text-sm text-muted-foreground">Jobs</CardTitle></CardHeader><CardContent className="text-2xl font-bold">{data.total}</CardContent></Card>
-            <Card><CardHeader className="pb-1"><CardTitle className="text-sm text-muted-foreground">Quotations sent</CardTitle></CardHeader><CardContent className="text-2xl font-bold">{conv?.quotationsSent}</CardContent></Card>
-            <Card><CardHeader className="pb-1"><CardTitle className="text-sm text-muted-foreground">Awarded</CardTitle></CardHeader><CardContent className="text-2xl font-bold">{conv?.awarded}</CardContent></Card>
-            <Card><CardHeader className="pb-1"><CardTitle className="text-sm text-muted-foreground">Lost</CardTitle></CardHeader><CardContent className="text-2xl font-bold">{conv?.lost}</CardContent></Card>
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+            <KPICard title="Jobs" value={data.total} colorScheme="purple" icon={<Briefcase className="h-6 w-6" />} />
+            <KPICard title="Quotations Sent" value={conv?.quotationsSent ?? 0} colorScheme="blue" icon={<FileText className="h-6 w-6" />} />
+            <KPICard title="Awarded" value={conv?.awarded ?? 0} colorScheme="green" icon={<Award className="h-6 w-6" />} />
+            <KPICard title="Lost" value={conv?.lost ?? 0} colorScheme="red" icon={<XCircle className="h-6 w-6" />} />
           </div>
 
-          <Card>
-            <CardHeader><CardTitle>Jobs by stage</CardTitle></CardHeader>
-            <CardContent>
-              {stages.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No jobs match these filters.</p>
-              ) : (
-                <table className="w-full text-sm">
-                  <thead><tr className="text-left text-muted-foreground"><th className="py-1">Stage</th><th>Jobs</th><th className="text-right">Value</th></tr></thead>
-                  <tbody>
-                    {stages.map((s) => (
-                      <tr key={s.stage} className="border-t">
-                        <td className="py-1.5">{s.stage}</td>
-                        <td><Badge variant="secondary">{s.count}</Badge></td>
-                        <td className="text-right">{s.value === null ? <span className="text-muted-foreground">—</span> : money(s.value)}</td>
+          <div className="grid gap-4 lg:grid-cols-5">
+            <Card className="rounded-2xl shadow-sm lg:col-span-3">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-3 text-lg"><Layers className="h-5 w-5 text-purple-600" />Jobs by Stage</CardTitle>
+              </CardHeader>
+              <CardContent>
+                {stages.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">No jobs match these filters.</p>
+                ) : (
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="bg-muted/60 text-left text-muted-foreground">
+                        <th className="rounded-l-lg px-3 py-2 font-medium">#</th>
+                        <th className="py-2 font-medium">Stage</th>
+                        <th className="py-2 text-center font-medium">Jobs</th>
+                        <th className="rounded-r-lg px-3 py-2 text-right font-medium">Value</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-              <p className="mt-2 text-xs text-muted-foreground">A dash means you are not permitted to see the value at that stage.</p>
-            </CardContent>
-          </Card>
+                    </thead>
+                    <tbody>
+                      {stages.map((s, i) => (
+                        <tr key={s.stage} className="border-b last:border-0">
+                          <td className="px-3 py-2 text-muted-foreground">{i + 1}</td>
+                          <td className="py-2">{s.stage}</td>
+                          <td className="py-2 text-center"><span className="inline-block min-w-8 rounded-full bg-blue-100 px-2.5 py-0.5 font-semibold text-blue-700">{s.count}</span></td>
+                          <td className="px-3 py-2 text-right">{s.value === null ? <span className="text-muted-foreground">—</span> : money(s.value)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+                <p className="mt-3 flex items-center gap-2 text-xs text-muted-foreground"><Info className="h-3.5 w-3.5" />A dash means you are not permitted to see the value at that stage.</p>
+              </CardContent>
+            </Card>
+
+            <JobDistributionCard stages={data.stages} total={data.total} className="lg:col-span-2" />
+          </div>
 
           {reports.length > 0 && (
-            <Card>
-              <CardHeader><CardTitle>Exports</CardTitle></CardHeader>
-              <CardContent className="flex flex-wrap gap-2">
+            <Card className="rounded-2xl shadow-sm">
+              <CardHeader><CardTitle className="flex items-center gap-3 text-lg"><Download className="h-5 w-5 text-purple-600" />Exports</CardTitle></CardHeader>
+              <CardContent className="flex flex-wrap gap-3">
                 {reports.map((r) => (
                   <div key={r.name} className="inline-flex">
                     <Button variant="outline" size="sm" className="rounded-r-none" disabled={busy !== null} onClick={() => void exportReport(r.name, 'xlsx')}>
-                      {busy === `${r.name}.xlsx` ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
+                      {busy === `${r.name}.xlsx` ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileSpreadsheet className="mr-2 h-4 w-4 text-green-600" />}
                       {r.label} (Excel)
                     </Button>
                     <Button variant="outline" size="sm" className="rounded-l-none border-l-0" disabled={busy !== null} onClick={() => void exportReport(r.name, 'csv')}>
-                      {busy === `${r.name}.csv` ? <Loader2 className="h-4 w-4 animate-spin" /> : 'CSV'}
+                      {busy === `${r.name}.csv` ? <Loader2 className="h-4 w-4 animate-spin" /> : <><Download className="mr-1 h-3.5 w-3.5" />CSV</>}
                     </Button>
                   </div>
                 ))}

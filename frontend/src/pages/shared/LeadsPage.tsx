@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -43,7 +44,7 @@ import { DealModal } from '@/components/kanban/DealModal'
 import { useLeads } from '@/hooks/useLeads'
 import { useLeadExpiry } from '@/hooks/useLeadExpiry'
 import { useIsAdmin, useIsSales } from '@/store/authStore'
-import { NewRegularJobDialog } from '@/components/jobs/NewRegularJobDialog'
+import { NewJobButton } from '@/components/jobs/NewJobButton'
 import { Lead } from '@/types'
 import { formatCurrency } from '@/lib/utils/formatters'
 import { getRiskLevel } from '@/config/constants'
@@ -59,7 +60,11 @@ import { periodStartDate, isOnOrAfter, type RelativePeriod } from '@/lib/utils/d
 type TimelineFilter = 'all' | RelativePeriod
 
 export function LeadsPage() {
-  const [searchTerm, setSearchTerm] = useState('')
+  // The header search box opens this page with ?q=, so the term it was given is already applied.
+  const [urlParams] = useSearchParams()
+  const urlSearch = urlParams.get('q') ?? ''
+  const [searchTerm, setSearchTerm] = useState(urlSearch)
+  useEffect(() => { setSearchTerm(urlSearch) }, [urlSearch])
   const [stageFilters, setStageFilters] = useState<string[]>([]) // empty = all stages
   const [solutionFilter, setSolutionFilter] = useState<string>('all')
   const [showNewLeadForm, setShowNewLeadForm] = useState(false)
@@ -84,7 +89,6 @@ export function LeadsPage() {
   const { leads, isLoading, createLead, updateLead, deleteLead, reassignLead, bulkUpdate, bulkDelete, refetch } = useLeads()
   const isAdmin = useIsAdmin()
   const canLogJob = isAdmin || useIsSales()
-  const [newJobTrack, setNewJobTrack] = useState<'regular' | 'special' | 'petty' | null>(null)
   const salesStages = useSalesStages()
   const getStageColor = useStageColor()
   const cfConfigs = useCustomFields()
@@ -320,9 +324,9 @@ export function LeadsPage() {
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl md:text-2xl font-bold">Leads</h1>
+          <h1 className="text-xl md:text-2xl font-bold">Jobs</h1>
           <p className="text-sm text-muted-foreground">
-            Manage your leads and opportunities
+            Manage your jobs and opportunities
           </p>
         </div>
         {isAdmin && (
@@ -331,22 +335,7 @@ export function LeadsPage() {
             Import
           </Button>
         )}
-        {canLogJob && (
-          <>
-            <Button variant="outline" onClick={() => setNewJobTrack('regular')} className="w-full sm:w-auto">
-              <Plus className="h-4 w-4 mr-2" />
-              New Regular Job
-            </Button>
-            <Button variant="outline" onClick={() => setNewJobTrack('special')} className="w-full sm:w-auto">
-              <Plus className="h-4 w-4 mr-2" />
-              New Special Job
-            </Button>
-            <Button variant="outline" onClick={() => setNewJobTrack('petty')} className="w-full sm:w-auto">
-              <Plus className="h-4 w-4 mr-2" />
-              New Pest Control Job
-            </Button>
-          </>
-        )}
+        {canLogJob && <NewJobButton onCreated={() => refetch()} className="w-full sm:w-auto" />}
         <Button onClick={() => setShowNewLeadForm(true)} className="w-full sm:w-auto">
           <Plus className="h-4 w-4 mr-2" />
           New Lead
@@ -844,13 +833,6 @@ export function LeadsPage() {
           )}
         </div>
       )}
-
-      <NewRegularJobDialog
-        open={newJobTrack !== null}
-        track={newJobTrack ?? 'regular'}
-        onClose={() => setNewJobTrack(null)}
-        onCreated={() => refetch()}
-      />
 
       {/* New Lead Form */}
       <LeadForm

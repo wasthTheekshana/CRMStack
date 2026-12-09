@@ -1,5 +1,7 @@
-import { LogOut, User, Menu, Settings, Key } from 'lucide-react'
+import { useState } from 'react'
+import { LogOut, Menu, Settings, Key, Search, ChevronDown } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
+import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -22,6 +24,13 @@ interface HeaderProps {
 export function Header({ title, onMenuClick, showMenuButton }: HeaderProps) {
   const { userProfile, logout } = useAuthStore()
   const navigate = useNavigate()
+  const [query, setQuery] = useState('')
+
+  const runSearch = (e: React.FormEvent) => {
+    e.preventDefault()
+    const q = query.trim()
+    navigate(q ? `/leads?q=${encodeURIComponent(q)}` : '/leads')
+  }
 
   const handleLogout = async () => {
     await logout()
@@ -51,7 +60,7 @@ export function Header({ title, onMenuClick, showMenuButton }: HeaderProps) {
           </Button>
         )}
         <div>
-          <h1 className="text-lg md:text-xl font-semibold truncate">{title || 'Dashboard'}</h1>
+          <h1 className="text-lg md:text-2xl font-bold truncate">{title || 'Dashboard'}</h1>
           <p className="text-xs md:text-sm text-muted-foreground hidden sm:block">
             {getGreeting()}, <span className="font-medium text-foreground">{userProfile?.displayName}</span>!
           </p>
@@ -59,19 +68,30 @@ export function Header({ title, onMenuClick, showMenuButton }: HeaderProps) {
       </div>
 
       <div className="flex items-center gap-2 md:gap-4">
+        <form onSubmit={runSearch} role="search" className="relative hidden md:block">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search jobs, companies..."
+            aria-label="Search jobs"
+            className="h-10 w-64 rounded-xl pl-9 lg:w-80"
+          />
+        </form>
         <NotificationBell />
 
         {/* User menu */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" className="flex items-center gap-2 h-9 md:h-10 px-2 md:px-3">
-              <div className="h-7 w-7 md:h-8 md:w-8 rounded-full bg-primary flex items-center justify-center flex-shrink-0">
-                <User className="h-3.5 w-3.5 md:h-4 md:w-4 text-primary-foreground" />
+              <div className="h-8 w-8 md:h-9 md:w-9 rounded-full bg-blue-600 font-semibold text-white flex items-center justify-center flex-shrink-0">
+                {userProfile?.displayName?.charAt(0).toUpperCase()}
               </div>
               <div className="hidden md:block text-left">
                 <p className="text-sm font-medium">{userProfile?.displayName}</p>
-                <p className="text-xs text-muted-foreground">{userProfile?.email}</p>
+                <p className="text-xs text-muted-foreground capitalize">{userProfile?.role}</p>
               </div>
+              <ChevronDown className="hidden md:block h-4 w-4 text-muted-foreground" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56">
