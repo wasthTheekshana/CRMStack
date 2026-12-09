@@ -1,0 +1,10 @@
+*
+!backend
+!frontend
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+backend/uploads
+backend/src/__tests__
+**/*.tsbuildinfo

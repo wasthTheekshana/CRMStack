@@ -5,6 +5,7 @@ import cookieParser from 'cookie-parser';
 import dotenv from 'dotenv';
 import apiRoutes from './routes/index';
 import { startScheduler } from './scheduler';
+import { helmetOptions, mountStaticSite } from './lib/staticSite';
 
 dotenv.config();
 
@@ -33,7 +34,8 @@ const trustProxyHops = Number.parseInt(process.env.TRUST_PROXY_HOPS || '1', 10);
 app.set('trust proxy', Number.isInteger(trustProxyHops) && trustProxyHops >= 0 ? trustProxyHops : 1);
 
 // H3: Security headers
-app.use(helmet());
+const staticDir = process.env.STATIC_DIR;
+app.use(helmet(helmetOptions(staticDir)));
 
 // C2: CORS — allow static origins from CORS_ORIGIN env var plus any subdomain of
 // CORS_BASE_DOMAIN (e.g. "crmstack.site") so tenant subdomains don't need to be
@@ -68,6 +70,7 @@ app.use(express.json({ limit: '1mb' }));
 
 app.get('/health', (_req, res) => res.json({ status: 'ok', db: 'postgresql' }));
 app.use('/api', apiRoutes);
+mountStaticSite(app, staticDir);
 
 // Final error handler for synchronous errors and errors passed to next().
 // eslint-disable-next-line @typescript-eslint/no-unused-vars

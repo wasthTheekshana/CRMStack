@@ -1,4 +1,5 @@
 import cron from 'node-cron';
+import { schedulerOptions } from './lib/schedulerOptions';
 import { findTasksDueToday, findOverdueTasks } from './models/taskModel';
 import { getLeadsWithPendingReminders, markReminderSent } from './models/leadExpiryModel';
 import { findAdminsByTenant } from './models/userModel';
@@ -180,7 +181,7 @@ export function startScheduler(): void {
     } finally {
       await release();
     }
-  });
+  }, schedulerOptions(process.env));
 
-  console.log('[Scheduler] Daily jobs scheduled (08:00)');
+  console.log(`[Scheduler] Daily jobs scheduled (08:00 ${process.env.SCHEDULER_TIMEZONE || 'server time'})`);
 }
