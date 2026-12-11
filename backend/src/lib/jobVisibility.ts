@@ -9,10 +9,16 @@ import type { Role } from './permissions'
 export const QUEUE_STAGES = [
   'Costing', 'Rate Approval', 'Quotation Dispatch', 'Client Follow-Up', 'Awarded', 'Lost',
   // Special track: management approves these, so approvers and the GM see them. Controllers never do.
-  'Special Costing', 'Special Quotation', 'Special Confirmation', 'Scheduled Backlog', 'Completed',
+  'Special Costing', 'Special Rate Approval', 'Special Quotation', 'Special Confirmation', 'Scheduled Backlog', 'Completed',
+  // Pest Control: management sees it from costing onward; the assessment is done offline.
+  'Pest Costing', 'Pest Rate Approval', 'Pest Quotation', 'Pest Follow-Up', 'Pest Execution',
 ] as const
 
-const CONTROLLER_STAGES = ['Costing', 'Rate Approval', 'Quotation Dispatch', 'Client Follow-Up', 'Awarded'] as const
+// Controllers cost Regular jobs and, since the demo, Special and Pest Control jobs too.
+const CONTROLLER_STAGES = [
+  'Costing', 'Rate Approval', 'Quotation Dispatch', 'Client Follow-Up', 'Awarded',
+  'Special Costing', 'Special Rate Approval', 'Pest Costing', 'Pest Rate Approval',
+] as const
 const LEGAL_STAGES = ['Awarded'] as const
 
 /** Stages a stage-scoped role can see; null when the role is not scoped by stage. */

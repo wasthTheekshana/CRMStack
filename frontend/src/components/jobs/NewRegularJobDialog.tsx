@@ -81,7 +81,7 @@ export function NewRegularJobDialog({ open, onClose, onCreated, track = 'regular
       const { leadId, serialNo } = special
         ? await createSpecialJob({ ...form, ...extras, extra }, track === 'petty' ? 'petty' : 'special')
         : await createRegularJob({
-            ...form, company: extras.company, ...(shown('jobType') ? { jobType } : {}),
+            ...form, ...(shown('jobType') ? { jobType } : {}),
             customerType: extras.customerType, promotedBy: extras.promotedBy, comments: extras.comments, extra,
           })
       toast.success(`${trackLabel} inquiry ${track === 'petty' ? 'P' : special ? 'S' : 'R'}-${serialNo} logged`)
@@ -104,7 +104,7 @@ export function NewRegularJobDialog({ open, onClose, onCreated, track = 'regular
     </div>
   )
 
-  const companySelect = shown('company') && (
+  const companySelect = track === 'special' && shown('company') && (
     <div className="space-y-1.5">
       <Label>Company</Label>
       <Select value={extras.company ?? 'AES'} onValueChange={(v) => setExtras((x) => ({ ...x, company: v }))}>
@@ -223,12 +223,11 @@ export function NewRegularJobDialog({ open, onClose, onCreated, track = 'regular
                     onChange={(e) => setExtras((x) => ({ ...x, [k]: e.target.value }))} />
                 </div>
               ))}
-              {shown('advanceChequeAmount') && (
+              {track === 'special' && shown('paymentResponsibleBy') && (
                 <div className="space-y-1.5">
-                  <Label htmlFor="job-advance">Advance cheque amount (LKR)</Label>
-                  <Input id="job-advance" type="number" min="0" step="0.01" value={extras.advanceChequeAmount ?? ''}
-                    onChange={(e) => setExtras((x) => ({ ...x, advanceChequeAmount: e.target.value }))} />
-                  <p className="text-xs text-muted-foreground">Only people who can see the price will see this.</p>
+                  <Label htmlFor="job-payer">Payment responsible by</Label>
+                  <Input id="job-payer" value={extras.paymentResponsibleBy ?? ''} maxLength={500}
+                    onChange={(e) => setExtras((x) => ({ ...x, paymentResponsibleBy: e.target.value }))} />
                 </div>
               )}
             </div>

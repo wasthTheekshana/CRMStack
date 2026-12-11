@@ -25,12 +25,12 @@ import {
 } from '../models/jobModel';
 
 type Track = 'regular' | 'special' | 'petty';
-/** Where a new inquiry lands. Special jobs skip the site survey and go straight to the OM's costing. */
+/** Where a new inquiry lands. Special jobs skip the site survey and go straight to costing by the Controllers. */
 const INTAKE: Record<Track, { stage: string; status: string; label: string }> = {
   regular: { stage: 'Site Survey', status: 'Pending BDC', label: 'Regular' },
   special: { stage: 'Special Costing', status: 'Pending Costing', label: 'Special' },
-  // Pest Control follows the Special process exactly (same stages and rules); only the series and form differ.
-  petty:   { stage: 'Special Costing', status: 'Pending Costing', label: 'Pest Control' },
+  // Pest Control has its own stages: the specialists assess offline, then a Controller consolidates the costing.
+  petty:   { stage: 'Pest Assessment', status: 'Pending Assessment', label: 'Pest Control' },
 };
 
 /** Best-effort in-app notification: a failure here must never break the user's action. */
@@ -64,7 +64,7 @@ export async function notifyTargets(job: Job, targets: NotifyTarget[], title: st
 export async function actOnJob(req: Request, res: Response) {
   try {
     const { role, userId, tenantId } = req.user!;
-    const { action, reason, qaNo, quotationSentAt, siteCode, agreementSignedAt, invoiced, executionDate, targetMonth, dueDate } = (req.body ?? {}) as Record<string, unknown>;
+    const { action, reason, qaNo, quotationSentAt, siteCode, agreementSignedAt, invoiced, executionDate, targetMonth, dueDate, remark, taxStatus } = (req.body ?? {}) as Record<string, unknown>;
     if (typeof action !== 'string' || !(ACTIONS as readonly string[]).includes(action)) {
       res.status(400).json({ error: 'Unknown action' });
       return;
@@ -72,6 +72,14 @@ export async function actOnJob(req: Request, res: Response) {
     const job = await findJobByLeadId(req.params.leadId, tenantId);
     if (!job || !jobVisibleTo(req, job)) {
       res.status(404).json({ error: 'Job not found' });
+      return;
+    }
+    if (taxStatus !== undefined && taxStatus !== 'Exclusive' && taxStatus !== 'Inclusive') {
+      res.status(400).json({ error: 'taxStatus must be Exclusive or Inclusive' });
+      return;
+    }
+    if (typeof remark === 'string' && remark.length > 1000) {
+      res.status(400).json({ error: 'remark must be at most 1000 characters' });
       return;
     }
     const facts = {
@@ -97,7 +105,12 @@ export async function actOnJob(req: Request, res: Response) {
       res.status(400).json({ error: result.error });
       return;
     }
-    const extra = fieldsSetByAction(action as JobAction, input, new Date(), before);
+    const now = new Date();
+    const extra: Record<string, unknown> = { ...fieldsSetByAction(action as JobAction, input, now, before) };
+    if (action === 'send_quotation' && typeof taxStatus === 'string') extra.quotation_tax_status = taxStatus;
+    // The 2-day "rate not entered" alert counts from the moment the rate reached an approver.
+    if (/Rate Approval$/.test(result.state.stage) && /^Pending (GM )?Approval$/.test(result.state.status)
+      && before.stage !== result.state.stage) extra.approval_requested_at = now;
     let applied: boolean;
     try {
       applied = await updateJobState(job.leadId, tenantId, before, result.state, extra);
@@ -114,7 +127,7 @@ export async function actOnJob(req: Request, res: Response) {
     }
 
     const actor = actorOf(req);
-    const reasonText = input.reason?.trim() || null;
+    const reasonText = input.reason?.trim() || (typeof remark === 'string' ? remark.trim() : '') || null;
     const entries = [];
     if (before.stage !== result.state.stage) {
       entries.push({ ...actor, entityType: 'lead', entityId: job.leadId, action: 'status_change' as const,
@@ -257,14 +270,20 @@ async function createJob(req: Request, res: Response, track: Track) {
       ...actorOf(req), entityType: 'lead', entityId: result.leadId, action: 'create',
       field: 'job', newValue: `${intake.label} job ${jobRef(track, result.serialNo)}`,
     });
-    void notifySafe({
-      tenantId, userId: input.omId, type: 'job_assigned',
-      title: `New ${intake.label} inquiry ${jobRef(track, result.serialNo)}`,
-      body: track !== 'regular'
-        ? `${input.companyName} (${input.division}) — enter the costing for this ${intake.label} job.`
-        : `${input.companyName} (${input.division}) — schedule the site inspection and prepare the BDC.`,
-      link: `/?lead=${result.leadId}`,
-    });
+    const newTitle = `New ${intake.label} inquiry ${jobRef(track, result.serialNo)}`;
+    if (track === 'special') {
+      // Special costing is done by the Controllers now (demo feedback), not the OM.
+      const created = await findJobByLeadId(result.leadId, tenantId);
+      if (created) void notifyTargets(created, ['controller'], newTitle, userId);
+    } else {
+      void notifySafe({
+        tenantId, userId: input.omId, type: 'job_assigned', title: newTitle,
+        body: track === 'petty'
+          ? `${input.companyName} (${input.division}) — assess the site and submit the assessment.`
+          : `${input.companyName} (${input.division}) — schedule the site inspection and prepare the BDC.`,
+        link: `/?lead=${result.leadId}`,
+      });
+    }
     res.status(201).json({ ...result, ref: jobRef(track, result.serialNo) });
   } catch (err) {
     console.error(err);
@@ -296,7 +315,7 @@ export async function getJob(req: Request, res: Response) {
       allowedActions: allowedActionsFor(state, role, userId, job.firstMonthInvoiced !== null)
         .filter((a) => a !== 'add_price' || canChangeRate({ role, userId, track: job.track, rateEditorId })),
       priceVisible,
-      // Advance Cheque Amount is money: shown only where the price is.
+      // Legacy Advance Cheque values are money: shown only where the price is (no longer collected).
       advanceChequeAmount: priceVisible ? job.advanceChequeAmount : null,
       formFields: ((cfg?.jobForms ?? DEFAULT_JOB_FORMS)[job.track as FormTrack]?.extra ?? []).map((f) => ({
         id: f.id, label: f.label, type: f.type, value: ((lead?.customFields ?? {}) as Record<string, unknown>)[`jf_${f.id}`] ?? null,

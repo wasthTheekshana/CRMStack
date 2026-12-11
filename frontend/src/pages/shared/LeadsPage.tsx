@@ -58,6 +58,9 @@ import type { User } from '@/types'
 import { periodStartDate, isOnOrAfter, type RelativePeriod } from '@/lib/utils/dateRange'
 import { Briefcase as BriefcasePageIcon } from 'lucide-react'
 import { PageTitle } from '@/components/layout/PageTitle'
+import { matchesJobNumber, matchesJobAttributes } from '@/lib/jobFilter'
+import { listOperationManagers, type OperationManager } from '@/services/jobService'
+import { useTenantStore } from '@/store/tenantStore'
 
 type TimelineFilter = 'all' | RelativePeriod
 
@@ -79,6 +82,15 @@ export function LeadsPage() {
   const [ownerFilter, setOwnerFilter] = useState<string>('all')       // admin only
   const [timelineFilter, setTimelineFilter] = useState<TimelineFilter>('all') // admin only
   const [salesUsers, setSalesUsers] = useState<User[]>([])
+  const [divisionFilter, setDivisionFilter] = useState<string>('all')
+  const [omFilter, setOmFilter] = useState<string>('all')
+  const [sourceFilter, setSourceFilter] = useState<string>('all')
+  const [oms, setOms] = useState<OperationManager[]>([])
+  const tenantConfig = useTenantStore((s) => s.config)
+  useEffect(() => { listOperationManagers().then(setOms).catch(() => setOms([])) }, [])
+  const jobSources = useMemo(() => [
+    ...(tenantConfig?.lookupLists?.inquirySources ?? []), ...(tenantConfig?.lookupLists?.regularInquirySources ?? []),
+  ], [tenantConfig])
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
   const [bulkActionKey, setBulkActionKey] = useState(0)
@@ -133,6 +145,8 @@ export function LeadsPage() {
     return Array.from(solutions).sort()
   }, [leads])
 
+  const jobDivisions = useMemo(() => Array.from(new Set(leads.map((l) => l.jobDivision).filter((d): d is string => !!d))).sort(), [leads])
+
   // Filter leads
   const filteredLeads = useMemo(() => {
     const timelineStart = timelineFilter === 'all' ? null : periodStartDate(timelineFilter)
@@ -144,7 +158,8 @@ export function LeadsPage() {
       const matchesSearch =
         lead.companyName.toLowerCase().includes(searchTerm.toLowerCase()) ||
         contactName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        lead.solution.toLowerCase().includes(searchTerm.toLowerCase())
+        lead.solution.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        matchesJobNumber(lead, searchTerm)
 
       const matchesStages = stageFilters.length === 0 || stageFilters.includes(lead.salesStage)
       const matchesSolution = solutionFilter === 'all' || lead.solution === solutionFilter
@@ -163,6 +178,7 @@ export function LeadsPage() {
         (expiryFilter === 'none' && expiryData === undefined)
 
       const matchesOwner = ownerFilter === 'all' || lead.ownerId === ownerFilter
+      const matchesJobAttrs = matchesJobAttributes(lead, { division: divisionFilter, om: omFilter, source: sourceFilter })
 
       // Same tenant-aware creation date as the Lead Age filter above, not the raw DB
       // createdAt — otherwise the two filters disagree for tenants that override
@@ -170,9 +186,9 @@ export function LeadsPage() {
       const matchesTimeline = !timelineStart || isOnOrAfter(leadCreatedAt, timelineStart)
 
       return matchesSearch && matchesStages && matchesSolution && matchesAge && matchesExpiry &&
-        matchesOwner && matchesTimeline
+        matchesOwner && matchesTimeline && matchesJobAttrs
     })
-  }, [leads, searchTerm, stageFilters, solutionFilter, ageFilter, expiryFilter, expiryMap, cfConfigs, ownerFilter, timelineFilter])
+  }, [leads, divisionFilter, omFilter, sourceFilter, searchTerm, stageFilters, solutionFilter, ageFilter, expiryFilter, expiryMap, cfConfigs, ownerFilter, timelineFilter])
 
   // Totals for the currently filtered leads (admin-only summary, most useful when an owner is selected)
   const filteredTotals = useMemo(() => {
@@ -202,12 +218,16 @@ export function LeadsPage() {
     setExpiryFilter('all')
     setOwnerFilter('all')
     setTimelineFilter('all')
+    setDivisionFilter('all')
+    setOmFilter('all')
+    setSourceFilter('all')
     setSelectedIds(new Set())
   }
 
   const hasActiveFilters =
     stageFilters.length > 0 || solutionFilter !== 'all' || searchTerm !== '' ||
-    ageFilter !== 'all' || expiryFilter !== 'all' || ownerFilter !== 'all' || timelineFilter !== 'all'
+    ageFilter !== 'all' || expiryFilter !== 'all' || ownerFilter !== 'all' || timelineFilter !== 'all' ||
+    divisionFilter !== 'all' || omFilter !== 'all' || sourceFilter !== 'all'
 
   const handleSaveView = async () => {
     if (!saveViewName.trim()) return
@@ -353,7 +373,7 @@ export function LeadsPage() {
           <div className="relative flex-1">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
-              placeholder="Search jobs..."
+              placeholder="Search jobs, client, R-12, QAE..."
               value={searchTerm}
               onChange={(e) => { setSearchTerm(e.target.value); setSelectedIds(new Set()) }}
               className="pl-10"
@@ -584,6 +604,27 @@ export function LeadsPage() {
               </Select>
             </>
           )}
+          <Select value={divisionFilter} onValueChange={(v) => { setDivisionFilter(v); setSelectedIds(new Set()) }}>
+            <SelectTrigger className="w-[150px]" aria-label="Filter by division"><SelectValue placeholder="Division" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All divisions</SelectItem>
+              {jobDivisions.map((d) => <SelectItem key={d} value={d}>{d}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <Select value={omFilter} onValueChange={(v) => { setOmFilter(v); setSelectedIds(new Set()) }}>
+            <SelectTrigger className="w-[170px]" aria-label="Filter by Operation Manager"><SelectValue placeholder="Operation Manager" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Operation Managers</SelectItem>
+              {oms.map((o) => <SelectItem key={o.id} value={o.id}>{o.displayName}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <Select value={sourceFilter} onValueChange={(v) => { setSourceFilter(v); setSelectedIds(new Set()) }}>
+            <SelectTrigger className="w-[170px]" aria-label="Filter by inquiry source"><SelectValue placeholder="Inquiry source" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All sources</SelectItem>
+              {jobSources.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
+            </SelectContent>
+          </Select>
           {hasActiveFilters && (
             <Button variant="ghost" size="sm" onClick={clearFilters}>
               <X className="h-4 w-4 mr-1" />

@@ -93,8 +93,8 @@ describe('who receives which alert', () => {
     ]
     expect(computeAlerts(rows, TODAY, 'admin').map((a) => a.leadId)).toEqual(['b', 'a'])
   })
-  it('defaults match the scope document', () => {
-    expect(DEFAULT_ALERT_CONFIG).toEqual({ stalledDays: 14, agreementDays: [45, 30], executionDays: [30, 14, 7] })
+  it('defaults match the scope document (plus the 2-day rate alert)', () => {
+    expect(DEFAULT_ALERT_CONFIG).toEqual({ stalledDays: 14, agreementDays: [45, 30], executionDays: [30, 14, 7], rateDays: 2 })
   })
 })
 
@@ -236,5 +236,30 @@ describe('stalled quotation alerts fire again after a re-sent quotation', () => 
     const a = computeAlerts([row({ quotationSentAt: '2026-11-01' })], '2026-12-06', 'sales')[0]
     const b = computeAlerts([row({ quotationSentAt: '2026-11-01' })], '2026-12-20', 'sales')[0]
     expect(a.bucket).toBe(b.bucket)
+  })
+})
+
+describe('rate not entered within 2 days', () => {
+  const pending = (o: Partial<JobReportRow> = {}) =>
+    row({ stage: 'Rate Approval', status: 'Pending GM Approval', approvalRequestedAt: '2026-12-03', ...o })
+  it('alerts the GM, approver and admin once the rate has waited more than 2 days', () => {
+    for (const role of ['gm', 'approver', 'admin'] as const) {
+      expect(kinds([pending()], role)).toEqual(['rate_delay'])
+    }
+  })
+  it('is quiet within 2 days, and for roles that do not approve', () => {
+    expect(kinds([pending({ approvalRequestedAt: '2026-12-05' })], 'gm')).toEqual([])
+    expect(kinds([pending()], 'sales')).toEqual([])
+    expect(kinds([pending()], 'controller')).toEqual([])
+  })
+  it('covers the Special and Pest approval stages and says how long it has waited', () => {
+    const a = computeAlerts([pending({ track: 'petty', stage: 'Pest Rate Approval' })], TODAY, 'gm')
+    expect(a[0]).toMatchObject({ kind: 'rate_delay', severity: 'red' })
+    expect(a[0].message).toMatch(/3 days/)
+    expect(kinds([pending({ track: 'special', stage: 'Special Rate Approval', status: 'Pending Approval' })], 'approver')).toEqual(['rate_delay'])
+  })
+  it('ignores a job that is not waiting on a rate or has no request date', () => {
+    expect(kinds([pending({ stage: 'Costing', status: 'In Progress' })], 'gm')).toEqual([])
+    expect(kinds([pending({ approvalRequestedAt: null })], 'gm')).toEqual([])
   })
 })

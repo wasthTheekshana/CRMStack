@@ -24,9 +24,26 @@ export const REGULAR_STAGES = [
  */
 export const SPECIAL_STAGES = [
   'Special Costing',
+  'Special Rate Approval',
   'Special Quotation',
   'Special Confirmation',
   'Scheduled Backlog',
+  'Completed',
+  'Lost',
+  'Rejected',
+] as const
+
+/**
+ * Pest Control has its own stages. Assessment (chemicals and site labour) is done offline by the
+ * specialists; a Controller consolidates the costing and the GM enters the final rate.
+ */
+export const PEST_STAGES = [
+  'Pest Assessment',
+  'Pest Costing',
+  'Pest Rate Approval',
+  'Pest Quotation',
+  'Pest Follow-Up',
+  'Pest Execution',
   'Completed',
   'Lost',
   'Rejected',
@@ -37,7 +54,7 @@ export type JobState = { stage: string; status: string; firstApproverId: string 
 export type JobAction =
   | 'reject' | 'schedule_site_visit' | 'submit_bdc' | 'start_costing' | 'complete_costing'
   | 'approve' | 'request_revision' | 'send_quotation' | 'award' | 'lose' | 'add_price'
-  | 'enter_site_code' | 'sign_agreement' | 'record_invoice' | 'complete_job'
+  | 'enter_site_code' | 'sign_agreement' | 'record_invoice' | 'complete_job' | 'submit_assessment'
 
 export type ActionFacts = { hasBdcAttachment: boolean; priceVersionCount: number; invoiceRecorded: boolean }
 export type ActionInput = {
@@ -126,6 +143,13 @@ function agreementRules(): Rule[] {
 
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/
 const S_COSTING = 'Special Costing'
+const S_APPROVAL = 'Special Rate Approval'
+const P_ASSESS = 'Pest Assessment'
+const P_COSTING = 'Pest Costing'
+const P_APPROVAL = 'Pest Rate Approval'
+const P_QUOTE = 'Pest Quotation'
+const P_FOLLOW = 'Pest Follow-Up'
+const P_EXEC = 'Pest Execution'
 const S_QUOTE = 'Special Quotation'
 const S_CONFIRM = 'Special Confirmation'
 const S_BACKLOG = 'Scheduled Backlog'
@@ -150,57 +174,88 @@ function specialQuotationCheck(_s: JobState, i: ActionInput): string | null {
   return null
 }
 
+interface TrackSpec {
+  costing: string; approval: string; quote: string; confirm: string; execution: string
+  /** Status while the rate waits for approval. */
+  approvalStatus: string
+  approvers: Role[]
+  approvalNotify: NotifyTarget[]
+  rejectFrom: string[]
+}
+
 /**
- * Special track. No site code, no legal agreement. Ruling Q5: the OM costs the job and sees its rate;
- * one management approval (Chaminda or the GM) releases it, since the two-step chain is a Regular rule.
+ * Special and Pest Control share one shape: a Controller costs the job, management enters the rate,
+ * sales quote and confirm, the job is executed. No site code, no legal agreement.
  */
-function specialRules(): Rule[] {
+function trackRules(t: TrackSpec): Rule[] {
   return [
     {
-      action: 'reject', from: [{ stage: S_COSTING }], roles: ['sales', 'admin'],
+      action: 'reject', from: t.rejectFrom.map((stage) => ({ stage })), roles: ['sales', 'admin'],
       check: needReason('A rejection reason'),
       to: () => to('Rejected', 'Rejected'), notify: [],
     },
     {
-      action: 'add_price', from: [{ stage: S_COSTING }], roles: ['om', 'admin'],
-      to: () => to(S_COSTING, S_PENDING_COST), notify: [],
+      action: 'add_price', from: [{ stage: t.costing }], roles: ['controller', 'admin'],
+      to: () => to(t.costing, S_PENDING_COST), notify: [],
     },
     {
-      action: 'complete_costing', from: [{ stage: S_COSTING, status: S_PENDING_COST }], roles: ['om', 'admin'],
+      action: 'complete_costing', from: [{ stage: t.costing, status: S_PENDING_COST }], roles: ['controller', 'admin'],
       check: (_s, _i, f) => (f.priceVersionCount < 1 ? 'Enter a price before completing costing' : null),
-      to: () => to(S_COSTING, S_PENDING_APPR), notify: ['approver', 'gm'],
+      to: () => to(t.approval, t.approvalStatus), notify: t.approvalNotify,
     },
     {
-      action: 'approve', from: [{ stage: S_COSTING, status: S_PENDING_APPR }], roles: MANAGEMENT,
-      to: () => to(S_QUOTE, 'Ready to Send'), notify: ['sales'],
+      action: 'approve', from: [{ stage: t.approval }], roles: t.approvers,
+      to: () => to(t.quote, 'Ready to Send'), notify: ['sales'],
     },
     {
-      action: 'request_revision', from: [{ stage: S_COSTING, status: S_PENDING_APPR }], roles: MANAGEMENT,
+      action: 'request_revision', from: [{ stage: t.approval }], roles: t.approvers,
       check: needReason('A revision reason'),
-      to: () => to(S_COSTING, S_PENDING_COST), notify: ['om'],
+      to: () => to(t.costing, S_PENDING_COST), notify: ['controller'],
     },
     {
       // A rate changed after approval goes through approval again.
-      action: 'add_price', from: [{ stage: S_QUOTE }, { stage: S_CONFIRM }], roles: ['sales', 'om', 'admin'],
-      to: () => to(S_COSTING, S_PENDING_APPR), notify: ['approver', 'gm'],
+      action: 'add_price', from: [{ stage: t.quote }, { stage: t.confirm }], roles: ['sales', 'controller', 'admin'],
+      to: () => to(t.approval, t.approvalStatus), notify: t.approvalNotify,
     },
     {
-      action: 'send_quotation', from: [{ stage: S_QUOTE, status: 'Ready to Send' }], roles: ['sales', 'admin'],
+      action: 'send_quotation', from: [{ stage: t.quote, status: 'Ready to Send' }], roles: ['sales', 'admin'],
       check: specialQuotationCheck,
-      to: () => to(S_CONFIRM, 'Awaiting Confirmation'), notify: [],
+      to: () => to(t.confirm, 'Awaiting Confirmation'), notify: [],
     },
     {
-      action: 'award', from: [{ stage: S_CONFIRM }], roles: ['sales', 'admin'],
-      to: () => to(S_BACKLOG, 'Scheduled'), notify: ['om'],
+      action: 'award', from: [{ stage: t.confirm }], roles: ['sales', 'admin'],
+      to: () => to(t.execution, 'Scheduled'), notify: ['om'],
     },
     {
-      action: 'lose', from: [{ stage: S_CONFIRM }], roles: ['sales', 'admin'],
+      action: 'lose', from: [{ stage: t.confirm }], roles: ['sales', 'admin'],
       check: needReason('A loss reason'),
       to: () => to('Lost', 'Lost'), notify: [],
     },
     {
-      action: 'complete_job', from: [{ stage: S_BACKLOG, status: 'Scheduled' }], roles: ['om', 'sales', 'admin'],
+      action: 'complete_job', from: [{ stage: t.execution, status: 'Scheduled' }], roles: ['om', 'sales', 'admin'],
       to: () => to('Completed', 'Completed'), notify: [],
+    },
+  ]
+}
+
+const SPECIAL: TrackSpec = {
+  costing: S_COSTING, approval: S_APPROVAL, quote: S_QUOTE, confirm: S_CONFIRM, execution: S_BACKLOG,
+  approvalStatus: S_PENDING_APPR, approvers: MANAGEMENT, approvalNotify: ['approver', 'gm'],
+  rejectFrom: [S_COSTING],
+}
+const PEST: TrackSpec = {
+  costing: P_COSTING, approval: P_APPROVAL, quote: P_QUOTE, confirm: P_FOLLOW, execution: P_EXEC,
+  approvalStatus: 'Pending GM Approval', approvers: ['gm', 'admin'], approvalNotify: ['gm'],
+  rejectFrom: [P_ASSESS, P_COSTING],
+}
+
+function pestRules(): Rule[] {
+  return [
+    ...trackRules(PEST),
+    {
+      // The specialists assess the site offline; sales then pass the inquiry to costing.
+      action: 'submit_assessment', from: [{ stage: P_ASSESS }], roles: ['sales', 'admin'],
+      to: () => to(P_COSTING, S_PENDING_COST), notify: ['controller'],
     },
   ]
 }
@@ -232,21 +287,15 @@ const RULES: Rule[] = [
       : tooLong(i.qaNo) ? `The QA / QAE number must be at most ${MAX_CODE} characters`
       : f.priceVersionCount < 1 ? 'Enter a price before completing costing'
       : null,
-    to: () => to('Rate Approval', 'Pending Chaminda Approval'), notify: ['approver'],
+    to: () => to('Rate Approval', 'Pending GM Approval'), notify: ['gm'],
   },
   {
-    // A3: a fixed order. Chaminda (role approver) first, then the General Manager (role gm).
-    action: 'approve', from: [{ stage: 'Rate Approval', status: 'Pending Chaminda Approval' }], roles: ['approver', 'admin'],
-    to: (_s, i) => to('Rate Approval', 'Pending GM Approval', i.userId), notify: ['gm'],
-  },
-  {
+    // Demo ruling: the GM is the one rate approver on Regular jobs.
     action: 'approve', from: [{ stage: 'Rate Approval', status: 'Pending GM Approval' }], roles: ['gm', 'admin'],
-    check: (s, i) => (s.firstApproverId && s.firstApproverId === i.userId
-      ? 'The final approval must come from a different approver' : null),
     to: () => to('Quotation Dispatch', 'Ready to Send'), notify: ['sales'],
   },
   {
-    action: 'request_revision', from: [{ stage: 'Rate Approval' }], roles: ['approver', 'gm', 'admin'],
+    action: 'request_revision', from: [{ stage: 'Rate Approval' }], roles: ['gm', 'admin'],
     check: needReason('A revision reason'),
     to: () => to('Costing', 'In Progress'), notify: ['controller'],
   },
@@ -268,10 +317,10 @@ const RULES: Rule[] = [
   },
   {
     // A1: the controller prices the job while it is costed or awaiting approval.
-    // Editing a rate that is already pending approval restarts approval at Chaminda.
+    // Editing a rate that is already pending approval sends it back to the GM.
     action: 'add_price', from: [{ stage: 'Costing' }, { stage: 'Rate Approval' }], roles: ['controller', 'admin'],
-    to: (s) => (s.stage === 'Rate Approval' ? to('Rate Approval', 'Pending Chaminda Approval') : s),
-    notify: (s) => (s.stage === 'Rate Approval' ? ['approver'] : []),
+    to: (s) => (s.stage === 'Rate Approval' ? to('Rate Approval', 'Pending GM Approval') : s),
+    notify: (s) => (s.stage === 'Rate Approval' ? ['gm'] : []),
   },
   ...siteCodeRules(),
   ...agreementRules(),
@@ -286,9 +335,18 @@ const RULES: Rule[] = [
   {
     // A1/A2: once the quote is out, sales revise the rate and it goes through approval again.
     action: 'add_price', from: [{ stage: 'Quotation Dispatch' }, { stage: 'Client Follow-Up' }], roles: ['sales', 'admin'],
-    to: () => to('Rate Approval', 'Pending Chaminda Approval'), notify: ['approver'],
+    to: () => to('Rate Approval', 'Pending GM Approval'), notify: ['gm'],
   },
-  ...specialRules(),
+  {
+    // Every track records whether the first-month invoice was raised, once the job is scheduled or done.
+    action: 'record_invoice', from: [{ stage: S_BACKLOG }, { stage: P_EXEC }, { stage: 'Completed' }],
+    roles: ['sales', 'admin'],
+    check: (_s, i, f) => (typeof i.invoiced !== 'boolean' ? 'Say whether the first-month invoice was raised (Yes or No)'
+      : f.invoiceRecorded ? 'The first-month invoice has already been recorded' : null),
+    to: (s) => s, notify: [],
+  },
+  ...trackRules(SPECIAL),
+  ...pestRules(),
 ]
 
 /**
@@ -325,6 +383,13 @@ const STAGE_STYLE: Record<string, { color: string; probability: number }> = {
   'Lost':               { color: '#6B7280', probability: 0 },
   'Rejected':           { color: '#9CA3AF', probability: 0 },
   'Special Costing':      { color: '#0EA5E9', probability: 30 },
+  'Special Rate Approval': { color: '#6366F1', probability: 45 },
+  'Pest Assessment':      { color: '#F97316', probability: 10 },
+  'Pest Costing':         { color: '#0EA5E9', probability: 30 },
+  'Pest Rate Approval':   { color: '#8B5CF6', probability: 45 },
+  'Pest Quotation':       { color: '#14B8A6', probability: 60 },
+  'Pest Follow-Up':       { color: '#F59E0B', probability: 75 },
+  'Pest Execution':       { color: '#16A34A', probability: 100 },
   'Special Quotation':    { color: '#14B8A6', probability: 60 },
   'Special Confirmation': { color: '#F59E0B', probability: 75 },
   'Scheduled Backlog':    { color: '#16A34A', probability: 100 },
@@ -334,7 +399,7 @@ const STAGE_STYLE: Record<string, { color: string; probability: number }> = {
 /** Win probability of a job stage, as shown on the board. */
 export const stageProbability = (stage: string): number => STAGE_STYLE[stage]?.probability ?? 0
 
-const WON_STAGES = ['Awarded', 'Scheduled Backlog', 'Completed']
+const WON_STAGES = ['Awarded', 'Scheduled Backlog', 'Pest Execution', 'Completed']
 
 /** Kanban stage config (tenant salesStages shape) for the Regular pipeline. */
 export function regularStageConfig() {
@@ -348,21 +413,27 @@ export function regularStageConfig() {
   }))
 }
 
+export type StageTrack = 'regular' | 'special' | 'petty' | 'all'
+
 /**
- * Kanban stage config for every track on one board: Regular stages, then Special stages,
- * with the shared Lost and Rejected columns last. Regular ids keep their `reg_` numbers.
+ * Kanban stage config for every track: Regular stages, then Special, then Pest Control, with the shared
+ * Completed, Lost and Rejected columns last. Each stage says which job type it belongs to so the
+ * pipeline can show one board per type. Regular ids keep their `reg_` numbers.
  */
 export function allStageConfig() {
   const regularActive = REGULAR_STAGES.slice(0, 7)
-  const specialActive = SPECIAL_STAGES.filter((s) => s !== 'Lost' && s !== 'Rejected')
-  const entries: { id: string; name: string }[] = [
-    ...regularActive.map((name, i) => ({ id: `reg_${i}`, name })),
-    ...specialActive.map((name, i) => ({ id: `spc_${i}`, name })),
-    { id: 'reg_7', name: 'Lost' },
-    { id: 'reg_8', name: 'Rejected' },
+  const specialActive = SPECIAL_STAGES.filter((n) => n !== 'Lost' && n !== 'Rejected' && n !== 'Completed')
+  const pestActive = PEST_STAGES.filter((n) => n !== 'Lost' && n !== 'Rejected' && n !== 'Completed')
+  const entries: { id: string; name: string; track: StageTrack }[] = [
+    ...regularActive.map((name, i) => ({ id: `reg_${i}`, name, track: 'regular' as const })),
+    ...specialActive.map((name, i) => ({ id: `spc_${i}`, name, track: 'special' as const })),
+    ...pestActive.map((name, i) => ({ id: `pst_${i}`, name, track: 'petty' as const })),
+    { id: 'spc_done', name: 'Completed', track: 'all' },
+    { id: 'reg_7', name: 'Lost', track: 'all' },
+    { id: 'reg_8', name: 'Rejected', track: 'all' },
   ]
-  return entries.map(({ id, name }, order) => ({
-    id, name, order,
+  return entries.map(({ id, name, track }, order) => ({
+    id, name, order, track,
     color: STAGE_STYLE[name].color,
     probability: STAGE_STYLE[name].probability,
     isWon: WON_STAGES.includes(name),
@@ -374,7 +445,7 @@ export function fieldsSetByAction(
   action: JobAction, input: ActionInput, now: Date, before?: JobState,
 ): Record<string, unknown> {
   switch (action) {
-    case 'approve':        return before?.status === 'Pending GM Approval' || before?.stage === S_COSTING ? { approved_at: now } : {}
+    case 'approve':        return { approved_at: now }
     case 'complete_job':   return { completed_at: now }
     case 'enter_site_code': return { site_code: input.siteCode!.trim(), site_code_at: now }
     case 'sign_agreement': {
@@ -385,7 +456,7 @@ export function fieldsSetByAction(
     case 'submit_bdc':     return { bdc_submitted_at: now }
     case 'complete_costing': return input.qaNo?.trim() ? { qa_no: input.qaNo.trim() } : {}
     case 'send_quotation':
-      if (before?.stage === S_QUOTE) {
+      if (before?.stage === S_QUOTE || before?.stage === P_QUOTE) {
         return {
           quotation_sent_at: input.quotationSentAt!.trim(),
           execution_date: input.executionDate?.trim() || null,
@@ -404,7 +475,7 @@ export function fieldsSetByAction(
 export const ACTIONS: readonly JobAction[] = [
   'reject', 'schedule_site_visit', 'submit_bdc', 'start_costing', 'complete_costing',
   'approve', 'request_revision', 'send_quotation', 'award', 'lose', 'add_price',
-  'enter_site_code', 'sign_agreement', 'record_invoice', 'complete_job',
+  'enter_site_code', 'sign_agreement', 'record_invoice', 'complete_job', 'submit_assessment',
 ]
 
 /**

@@ -80,16 +80,18 @@ describe('Ongoing Site job type (Q1) and Advance Cheque Amount (Q8)', () => {
     const r = validateNewJob({ ...base, jobType: 'Ongoing Site' }, ['jobType'])
     expect(r.ok && r.value.jobType).toBe('New Site')
   })
-  it('accepts a non-negative advance cheque amount with at most 2 decimals on a special job', () => {
-    const r = validateNewSpecialJob({ ...base, division: 'Special Jobs', advanceChequeAmount: 25000.5 })
-    expect(r.ok && r.value.advanceChequeAmount).toBe(25000.5)
-    expect(validateNewSpecialJob({ ...base, advanceChequeAmount: -1 }).ok).toBe(false)
-    expect(validateNewSpecialJob({ ...base, advanceChequeAmount: 1.234 }).ok).toBe(false)
-    expect(validateNewSpecialJob({ ...base, advanceChequeAmount: 'abc' }).ok).toBe(false)
+  it('takes Payment Responsible By as free text on a special job', () => {
+    const r = validateNewSpecialJob({ ...base, division: 'Special Jobs', paymentResponsibleBy: ' Head Office ' })
+    expect(r.ok && r.value.paymentResponsibleBy).toBe('Head Office')
+    expect(validateNewSpecialJob({ ...base, paymentResponsibleBy: 'x'.repeat(501) }).ok).toBe(false)
+  })
+  it('a Regular job carries no company', () => {
+    const r = validateNewJob(base)
+    expect(r.ok && r.value.company).toBeUndefined()
   })
   it('drops special-only fields the admin has hidden', () => {
-    const r = validateNewSpecialJob({ ...base, inspectedBy: 'Kamal', advanceChequeAmount: 100 }, ['inspectedBy', 'advanceChequeAmount'])
+    const r = validateNewSpecialJob({ ...base, inspectedBy: 'Kamal', paymentResponsibleBy: 'GM' }, ['inspectedBy', 'paymentResponsibleBy'])
     expect(r.ok && r.value.inspectedBy).toBeUndefined()
-    expect(r.ok && r.value.advanceChequeAmount).toBeUndefined()
+    expect(r.ok && r.value.paymentResponsibleBy).toBeUndefined()
   })
 })

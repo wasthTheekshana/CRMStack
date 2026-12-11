@@ -6,6 +6,8 @@
 import type { Role } from './permissions'
 
 export const MAX_PRICE_VERSIONS = 10
+/** Authorised revisions after the original rate. Only an admin may go beyond this (demo feedback, Dec 2026). */
+export const MAX_AUTHORISED_REVISIONS = 3
 
 /**
  * A1 (ruling): the controller prices the job while it is being costed; sales revise the
@@ -20,6 +22,7 @@ export function canEditPrice(role: Role): boolean {
 export const SALES_VISIBLE_STAGES = [
   'Quotation Dispatch', 'Client Follow-Up', 'Awarded', 'Lost',
   'Special Quotation', 'Special Confirmation', 'Scheduled Backlog', 'Completed',
+  'Pest Quotation', 'Pest Follow-Up', 'Pest Execution',
 ]
 
 /**
@@ -56,12 +59,17 @@ export function validateNewPrice(
   body: unknown,
   versionCount: number,
   validReasonIds: string[],
+  role?: string,
 ): { ok: true; value: NewPrice } | { ok: false; error: string } {
   if (typeof body !== 'object' || body === null) return { ok: false, error: 'Invalid request body' }
   const src = body as Record<string, unknown>
 
   if (versionCount >= MAX_PRICE_VERSIONS) {
     return { ok: false, error: `A job can have at most ${MAX_PRICE_VERSIONS} price versions` }
+  }
+
+  if (role && role !== 'admin' && versionCount >= 1 + MAX_AUTHORISED_REVISIONS) {
+    return { ok: false, error: `A rate can be revised at most ${MAX_AUTHORISED_REVISIONS} revisions; ask an admin to authorise more` }
   }
 
   const amount = src.amount

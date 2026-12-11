@@ -49,7 +49,7 @@ export async function addPrice(req: Request, res: Response) {
     }
     const reasonIds = (config?.lookupLists.revisionReasons ?? []).map((r) => r.id);
     const count = await countVersions(job.leadId, tenantId);
-    const parsed = validateNewPrice(req.body, count, reasonIds);
+    const parsed = validateNewPrice(req.body, count, reasonIds, role);
     if (!parsed.ok) {
       res.status(400).json({ error: parsed.error });
       return;

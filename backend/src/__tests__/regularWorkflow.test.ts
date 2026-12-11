@@ -13,16 +13,11 @@ describe('allowedActionsFor', () => {
   it('controller at Pending Costing may start costing or add a price', () => {
     expect(allowedActionsFor(st('Costing', 'Pending Costing'), 'controller', 'u1')).toEqual(['start_costing', 'add_price'])
   })
-  it('Chaminda may approve at his step; the GM cannot approve early but may send it back', () => {
-    expect(allowedActionsFor(st('Rate Approval', 'Pending Chaminda Approval'), 'approver', 'a1'))
-      .toEqual(['approve', 'request_revision'])
-    expect(allowedActionsFor(st('Rate Approval', 'Pending Chaminda Approval'), 'gm', 'g1')).toEqual(['request_revision'])
-  })
-  it('only the GM approves at the GM step; Chaminda may still request a revision', () => {
-    expect(allowedActionsFor(st('Rate Approval', 'Pending GM Approval', 'a1'), 'gm', 'g1'))
-      .toEqual(['approve', 'request_revision'])
-    expect(allowedActionsFor(st('Rate Approval', 'Pending GM Approval', 'a1'), 'approver', 'a1'))
-      .toEqual(['request_revision'])
+  it('only the GM (or admin) approves a Regular rate; the approver role has no buttons', () => {
+    for (const role of ['gm', 'admin'] as const) {
+      expect(allowedActionsFor(st('Rate Approval', 'Pending GM Approval'), role, 'g1')).toEqual(expect.arrayContaining(['approve', 'request_revision']))
+    }
+    expect(allowedActionsFor(st('Rate Approval', 'Pending GM Approval'), 'approver', 'a1')).toEqual([])
   })
   it('admin at Client Follow-Up may award or lose', () => {
     expect(allowedActionsFor(st('Client Follow-Up', 'Awaiting Confirmation'), 'admin', 'u1'))
@@ -95,7 +90,7 @@ describe('fieldsSetByAction', () => {
     expect(fieldsSetByAction('award', i(), now)).toEqual({ decided_at: now })
   })
   it('other actions set nothing', () => {
-    expect(fieldsSetByAction('approve', i(), now)).toEqual({})
+    expect(fieldsSetByAction('approve', i(), now)).toEqual({ approved_at: now })
     expect(fieldsSetByAction('add_price', i(), now)).toEqual({})
   })
 })
@@ -133,14 +128,9 @@ describe('applyAction — happy path', () => {
   it('start_costing', () => {
     expect(ok(st('Costing', 'Pending Costing'), 'start_costing', inp('controller')).state.status).toBe('In Progress')
   })
-  it('complete_costing notifies approvers', () => {
+  it('complete_costing notifies the GM', () => {
     const r = ok(st('Costing', 'In Progress'), 'complete_costing', inp('controller', { qaNo: 'QA-1' }))
-    expect(r.state).toMatchObject({ stage: 'Rate Approval', status: 'Pending Chaminda Approval' })
-    expect(r.notify).toEqual(['approver'])
-  })
-  it('first approve records the approver', () => {
-    const r = ok(st('Rate Approval', 'Pending Chaminda Approval'), 'approve', inp('approver', { userId: 'a1' }))
-    expect(r.state).toEqual({ stage: 'Rate Approval', status: 'Pending GM Approval', firstApproverId: 'a1' })
+    expect(r.state).toMatchObject({ stage: 'Rate Approval', status: 'Pending GM Approval' })
     expect(r.notify).toEqual(['gm'])
   })
   it('the GM approval releases to sales', () => {
@@ -177,18 +167,18 @@ describe('applyAction — add_price', () => {
     expect(r.state).toEqual(s)
     expect(r.notify).toEqual([])
   })
-  it('sales revising after dispatch resets to first approval and clears approver', () => {
+  it('sales revising after dispatch goes back to GM approval', () => {
     const r = ok(st('Quotation Dispatch', 'Ready to Send', 'a1'), 'add_price', inp('sales'))
-    expect(r.state).toEqual({ stage: 'Rate Approval', status: 'Pending Chaminda Approval', firstApproverId: null })
-    expect(r.notify).toEqual(['approver'])
+    expect(r.state).toEqual({ stage: 'Rate Approval', status: 'Pending GM Approval', firstApproverId: null })
+    expect(r.notify).toEqual(['gm'])
   })
   it('at Client Follow-Up also forces re-approval', () => {
     expect(ok(st('Client Follow-Up', 'Awaiting Confirmation'), 'add_price', inp('sales')).state.status)
-      .toBe('Pending Chaminda Approval')
+      .toBe('Pending GM Approval')
   })
-  it('controller may revise while the rate is pending approval (resets to Chaminda)', () => {
-    expect(ok(st('Rate Approval', 'Pending GM Approval', 'a1'), 'add_price', inp('controller')).state)
-      .toEqual({ stage: 'Rate Approval', status: 'Pending Chaminda Approval', firstApproverId: null })
+  it('controller may revise while the rate is pending approval (stays with the GM)', () => {
+    expect(ok(st('Rate Approval', 'Pending GM Approval'), 'add_price', inp('controller')).state)
+      .toEqual({ stage: 'Rate Approval', status: 'Pending GM Approval', firstApproverId: null })
   })
   it.each([['Awarded'], ['Lost'], ['Rejected'], ['Inquiry Received'], ['Site Survey']])('refused at %s', (stage) => {
     err(st(stage, 'x'), 'add_price', inp('controller'))
@@ -226,12 +216,11 @@ describe('applyAction — refusals', () => {
     err(st('Costing', 'In Progress'), 'complete_costing', inp('controller'))
     err(st('Costing', 'In Progress'), 'complete_costing', inp('controller', { qaNo: 'Q' }), facts({ priceVersionCount: 0 }))
   })
-  it('Chaminda cannot give the GM approval, and an admin cannot approve both steps', () => {
-    err(st('Rate Approval', 'Pending GM Approval', 'a1'), 'approve', inp('approver', { userId: 'a1' }))
-    expect(err(st('Rate Approval', 'Pending GM Approval', 'adm'), 'approve', inp('admin', { userId: 'adm' }))).toMatch(/different/i)
+  it('the approver role cannot approve a Regular rate', () => {
+    err(st('Rate Approval', 'Pending GM Approval'), 'approve', inp('approver', { userId: 'a1' }))
   })
   it('request_revision needs a reason', () => {
-    err(st('Rate Approval', 'Pending Chaminda Approval'), 'request_revision', inp('approver'))
+    err(st('Rate Approval', 'Pending GM Approval'), 'request_revision', inp('gm'))
   })
   it('send_quotation needs a date', () => {
     err(st('Quotation Dispatch', 'Ready to Send'), 'send_quotation', inp('sales'))
@@ -314,8 +303,7 @@ describe('Awarded branch (site code, legal agreement, first-month invoice)', () 
   })
   it('the GM approval stamps the job-approved date (rate validity starts at agreement)', () => {
     const now = new Date('2026-12-06T00:00:00Z')
-    expect(fieldsSetByAction('approve', inp('gm'), now, st('Rate Approval', 'Pending GM Approval', 'a1'))).toEqual({ approved_at: now })
-    expect(fieldsSetByAction('approve', inp('approver'), now, st('Rate Approval', 'Pending Chaminda Approval'))).toEqual({})
+    expect(fieldsSetByAction('approve', inp('gm'), now, st('Rate Approval', 'Pending GM Approval'))).toEqual({ approved_at: now })
   })
 })
 

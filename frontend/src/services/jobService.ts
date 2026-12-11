@@ -3,7 +3,7 @@ import { apiFetch } from '@/config/api'
 export type JobAction =
   | 'reject' | 'schedule_site_visit' | 'submit_bdc' | 'start_costing' | 'complete_costing'
   | 'approve' | 'request_revision' | 'send_quotation' | 'award' | 'lose' | 'add_price'
-  | 'enter_site_code' | 'sign_agreement' | 'record_invoice' | 'complete_job'
+  | 'enter_site_code' | 'sign_agreement' | 'record_invoice' | 'complete_job' | 'submit_assessment'
 
 const REF_PREFIX: Record<string, string> = { regular: 'R', special: 'S', petty: 'P' }
 /** Human-readable job reference; each track has its own serial series. */
@@ -26,6 +26,7 @@ export const JOB_ACTION_LABELS: Record<JobAction, string> = {
   sign_agreement:      'Record agreement signed',
   record_invoice:      'Record first-month invoice',
   complete_job:        'Mark job completed',
+  submit_assessment:   'Submit assessment',
 }
 
 export const DIVISIONS = ['Janitorial', 'Pest Control', 'Tea Service', 'Special Jobs'] as const
@@ -60,7 +61,8 @@ export type JobFormsConfig = Record<'regular' | 'special' | 'petty', TrackFormCo
 
 export interface SpecialJobExtras {
   jobType?:             string
-  advanceChequeAmount?: number | string
+  paymentResponsibleBy?: string
+  quotationTaxStatus?:  string | null
   /** Values for the admin-added fields, keyed by field id. */
   extra?:               Record<string, string | number>
   company?:             string
@@ -141,6 +143,9 @@ export interface ActionPayload {
   executionDate?:     string
   targetMonth?:       string
   dueDate?:           string
+  /** Optional note stored with the stage change in the job history. */
+  remark?:            string
+  taxStatus?:         'Exclusive' | 'Inclusive'
 }
 
 export const runJobAction = (leadId: string, payload: ActionPayload) =>
@@ -170,7 +175,7 @@ export const addPrice = (leadId: string, input: NewPriceInput) =>
 export interface StageSummary { stage: string; count: number; value: number | null }
 export interface JobAlert {
   leadId: string; ref: string; company: string
-  kind: 'quote_stalled' | 'agreement_expiry' | 'execution_due' | 'execution_overdue'
+  kind: 'quote_stalled' | 'agreement_expiry' | 'execution_due' | 'execution_overdue' | 'rate_delay'
   severity: 'red' | 'amber'; message: string
 }
 export interface JobOverview {

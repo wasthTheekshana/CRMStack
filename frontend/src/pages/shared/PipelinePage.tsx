@@ -97,17 +97,6 @@ export function PipelinePage() {
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
-          {/* Job type filter */}
-          <Select value={selectedJob} onValueChange={setSelectedJob}>
-            <SelectTrigger className="w-[150px]" aria-label="Filter by job type">
-              <SelectValue placeholder="Job type" />
-            </SelectTrigger>
-            <SelectContent>
-              {JOB_TRACK_OPTIONS.map((o) => (
-                <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
           {/* Role filter - Admin only */}
           {isAdmin && (
             <Select value={selectedRole} onValueChange={setSelectedRole}>
@@ -143,6 +132,23 @@ export function PipelinePage() {
           )}
           {canLogJob && <NewJobButton onCreated={() => refetch()} className="w-full sm:w-auto" />}
         </div>
+      </div>
+
+      {/* One pipeline per job type, each with its own stages */}
+      <div role="tablist" aria-label="Job type pipeline" className="flex flex-wrap gap-1 border-b">
+        {JOB_TRACK_OPTIONS.map((o) => (
+          <button
+            key={o.value}
+            role="tab"
+            aria-selected={selectedJob === o.value}
+            onClick={() => setSelectedJob(o.value)}
+            className={`px-4 py-2 text-sm font-medium -mb-px border-b-2 transition-colors ${
+              selectedJob === o.value ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            {o.label}
+          </button>
+        ))}
       </div>
 
       {/* Active Filter Badge & Stats */}
@@ -182,6 +188,7 @@ export function PipelinePage() {
       )}
 
       <KanbanBoard
+        track={selectedJob}
         leads={filteredLeads}
         onStageChange={updateLeadStage}
         onLeadUpdate={updateLead}

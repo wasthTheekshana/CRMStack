@@ -125,3 +125,16 @@ describe('versionPreconditionError (checked again inside the price lock)', () =>
     expect(versionPreconditionError(2, 'rev_customer_request')).toBeNull()
   })
 })
+
+describe('revision limit (max 3 authorised revisions)', () => {
+  it('lets a non-admin add the original rate and 3 revisions, then blocks', () => {
+    expect(validateNewPrice({ amount: 1, reasonId: 'r1' }, 3, ['r1'], 'controller').ok).toBe(true)
+    const r = validateNewPrice({ amount: 1, reasonId: 'r1' }, 4, ['r1'], 'controller')
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.error).toMatch(/3 revisions/)
+  })
+  it('lets an admin go past 3, up to the hard cap', () => {
+    expect(validateNewPrice({ amount: 1, reasonId: 'r1' }, 4, ['r1'], 'admin').ok).toBe(true)
+    expect(validateNewPrice({ amount: 1, reasonId: 'r1' }, MAX_PRICE_VERSIONS, ['r1'], 'admin').ok).toBe(false)
+  })
+})

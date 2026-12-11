@@ -22,45 +22,45 @@ function err(state: JobState, action: JobAction, input: ActionInput, f = facts()
   return r.error
 }
 
-const COSTING = 'Special Costing', QUOTE = 'Special Quotation', CONFIRM = 'Special Confirmation'
+const COSTING = 'Special Costing', APPROVAL = 'Special Rate Approval', QUOTE = 'Special Quotation', CONFIRM = 'Special Confirmation'
 const PENDING_COST = 'Pending Costing', PENDING_APPR = 'Pending Approval'
 
-describe('Special workflow: costing and approval (Controllers skipped)', () => {
-  it('the OM enters the price and completes costing; management is notified', () => {
-    const r = ok(st(COSTING, PENDING_COST), 'complete_costing', inp('om'))
-    expect(r.state).toEqual(st(COSTING, PENDING_APPR))
+describe('Special workflow: costing by the controller and rate approval', () => {
+  it('the controller enters the price and completes costing; management is notified', () => {
+    const r = ok(st(COSTING, PENDING_COST), 'complete_costing', inp('controller'))
+    expect(r.state).toEqual(st(APPROVAL, PENDING_APPR))
     expect(r.notify).toEqual(['approver', 'gm'])
   })
   it('costing needs a price, and no QA number', () => {
-    expect(err(st(COSTING, PENDING_COST), 'complete_costing', inp('om'), facts({ priceVersionCount: 0 }))).toMatch(/price/i)
+    expect(err(st(COSTING, PENDING_COST), 'complete_costing', inp('controller'), facts({ priceVersionCount: 0 }))).toMatch(/price/i)
   })
-  it('a controller cannot cost a Special job', () => {
-    err(st(COSTING, PENDING_COST), 'complete_costing', inp('controller'))
-    err(st(COSTING, PENDING_COST), 'add_price', inp('controller'))
+  it('the OM cannot cost a Special job any more', () => {
+    err(st(COSTING, PENDING_COST), 'complete_costing', inp('om'))
+    err(st(COSTING, PENDING_COST), 'add_price', inp('om'))
   })
-  it('one management approval (Chaminda or GM) releases the quote to sales', () => {
+  it('one management approval (approver, GM or admin) releases the quote to sales', () => {
     for (const role of ['approver', 'gm', 'admin'] as const) {
-      const r = ok(st(COSTING, PENDING_APPR), 'approve', inp(role))
+      const r = ok(st(APPROVAL, PENDING_APPR), 'approve', inp(role))
       expect(r.state).toEqual(st(QUOTE, 'Ready to Send'))
       expect(r.notify).toEqual(['sales'])
     }
   })
   it('only management approves; the OM and sales cannot', () => {
-    err(st(COSTING, PENDING_APPR), 'approve', inp('om'))
-    err(st(COSTING, PENDING_APPR), 'approve', inp('sales'))
+    err(st(APPROVAL, PENDING_APPR), 'approve', inp('om'))
+    err(st(APPROVAL, PENDING_APPR), 'approve', inp('sales'))
   })
   it('approval is only possible once costing is complete', () => {
     err(st(COSTING, PENDING_COST), 'approve', inp('approver'))
   })
-  it('a revision needs a reason and returns the job to the OM', () => {
-    err(st(COSTING, PENDING_APPR), 'request_revision', inp('approver'))
-    const r = ok(st(COSTING, PENDING_APPR), 'request_revision', inp('gm', { reason: 'Too low' }))
+  it('a revision needs a reason and returns the job to the controller', () => {
+    err(st(APPROVAL, PENDING_APPR), 'request_revision', inp('approver'))
+    const r = ok(st(APPROVAL, PENDING_APPR), 'request_revision', inp('gm', { reason: 'Too low' }))
     expect(r.state).toEqual(st(COSTING, PENDING_COST))
-    expect(r.notify).toEqual(['om'])
+    expect(r.notify).toEqual(['controller'])
   })
-  it('editing the price while it awaits approval sends it back to costing', () => {
-    expect(ok(st(COSTING, PENDING_APPR), 'add_price', inp('om')).state).toEqual(st(COSTING, PENDING_COST))
-    expect(ok(st(COSTING, PENDING_COST), 'add_price', inp('om')).state).toEqual(st(COSTING, PENDING_COST))
+  it('the price cannot be edited while it awaits approval (request a revision instead)', () => {
+    err(st(APPROVAL, PENDING_APPR), 'add_price', inp('controller'))
+    expect(ok(st(COSTING, PENDING_COST), 'add_price', inp('controller')).state).toEqual(st(COSTING, PENDING_COST))
   })
   it('sales may reject a Special inquiry with a reason', () => {
     err(st(COSTING, PENDING_COST), 'reject', inp('sales'))
@@ -104,9 +104,9 @@ describe('Special workflow: quotation and confirmation', () => {
   })
   it('a price revised after the quote went out re-enters approval', () => {
     for (const stage of [QUOTE, CONFIRM]) {
-      for (const role of ['sales', 'om'] as const) {
+      for (const role of ['sales'] as const) {
         const r = ok(st(stage, 'Ready to Send'), 'add_price', inp(role))
-        expect(r.state).toEqual(st(COSTING, PENDING_APPR))
+        expect(r.state).toEqual(st(APPROVAL, PENDING_APPR))
         expect(r.notify).toEqual(['approver', 'gm'])
       }
     }
@@ -131,8 +131,8 @@ describe('Special workflow: completion', () => {
     err(st(CONFIRM, 'Awaiting Confirmation'), 'complete_job', inp('om'))
     err(st('Completed', 'Completed'), 'complete_job', inp('om'))
   })
-  it('there is no site code, agreement or invoice step on a Special job', () => {
-    for (const a of ['enter_site_code', 'sign_agreement', 'record_invoice'] as const) {
+  it('there is no site code or agreement step on a Special job (invoice is recorded after scheduling)', () => {
+    for (const a of ['enter_site_code', 'sign_agreement'] as const) {
       err(st('Scheduled Backlog', 'Scheduled'), a, inp('admin', { siteCode: 'S', agreementSignedAt: '2026-12-01', invoiced: true }))
     }
   })
@@ -140,19 +140,19 @@ describe('Special workflow: completion', () => {
 
 describe('Special allowed actions', () => {
   it('shows each role only its own buttons', () => {
-    expect(allowedActionsFor(st(COSTING, PENDING_COST), 'om', 'u1')).toEqual(['complete_costing', 'add_price'])
+    expect(allowedActionsFor(st(COSTING, PENDING_COST), 'om', 'u1')).toEqual([])
     expect(allowedActionsFor(st(COSTING, PENDING_COST), 'sales', 'u1')).toEqual(['reject'])
-    expect(allowedActionsFor(st(COSTING, PENDING_APPR), 'approver', 'u1')).toEqual(['approve', 'request_revision'])
-    expect(allowedActionsFor(st(COSTING, PENDING_APPR), 'controller', 'u1')).toEqual([])
-    expect(allowedActionsFor(st('Scheduled Backlog', 'Scheduled'), 'om', 'u1')).toEqual(['complete_job'])
-    expect(allowedActionsFor(st('Completed', 'Completed'), 'admin', 'u1')).toEqual([])
+    expect(allowedActionsFor(st(APPROVAL, PENDING_APPR), 'approver', 'u1')).toEqual(['approve', 'request_revision'])
+    expect(allowedActionsFor(st(APPROVAL, PENDING_APPR), 'legal', 'u1')).toEqual([])
+    expect(allowedActionsFor(st('Scheduled Backlog', 'Scheduled'), 'om', 'u1')).toEqual(expect.arrayContaining(['complete_job']))
+    expect(allowedActionsFor(st('Completed', 'Completed'), 'admin', 'u1')).toEqual(['record_invoice'])
   })
 })
 
 describe('Special fieldsSetByAction', () => {
   const now = new Date('2026-12-06T00:00:00Z')
   it('complete_costing needs no QA number', () => {
-    expect(fieldsSetByAction('complete_costing', inp('om'), now)).toEqual({})
+    expect(fieldsSetByAction('complete_costing', inp('controller'), now)).toEqual({})
   })
   it('send_quotation stores the dates (blank execution date when only a month is given)', () => {
     const before = st(QUOTE, 'Ready to Send')
@@ -166,7 +166,7 @@ describe('Special fieldsSetByAction', () => {
       .toEqual({ quotation_sent_at: '2026-12-01' })
   })
   it('a Special approval stamps the approved date; completing stamps completed_at', () => {
-    expect(fieldsSetByAction('approve', inp('approver'), now, st(COSTING, PENDING_APPR))).toEqual({ approved_at: now })
+    expect(fieldsSetByAction('approve', inp('approver'), now, st(APPROVAL, PENDING_APPR))).toEqual({ approved_at: now })
     expect(fieldsSetByAction('complete_job', inp('om'), now)).toEqual({ completed_at: now })
   })
 })
@@ -182,17 +182,17 @@ describe('board stages for every track', () => {
   it('includes every Special stage', () => {
     for (const s of SPECIAL_STAGES) expect(cfg.map((c) => c.name)).toContain(s)
   })
-  it('counts a confirmed job as won once it is Awarded, Scheduled or Completed', () => {
-    expect(cfg.filter((s) => s.isWon).map((s) => s.name).sort()).toEqual(['Awarded', 'Completed', 'Scheduled Backlog'])
+  it('counts a confirmed job as won once it is Awarded, Scheduled, Pest Execution or Completed', () => {
+    expect(cfg.filter((s) => s.isWon).map((s) => s.name).sort()).toEqual(['Awarded', 'Completed', 'Pest Execution', 'Scheduled Backlog'])
   })
 })
 
 describe('Special visibility and price access', () => {
   const sj = (stage: string, omId = 'om1') => ({ stage, omId })
-  it('controllers and legal never see Special jobs', () => {
+  it('legal never sees Special jobs; controllers see only the costing stages', () => {
     for (const stage of SPECIAL_STAGES) {
-      expect(canSeeJob('controller', 'c', sj(stage))).toBe(false)
       expect(canSeeJob('legal', 'l', sj(stage))).toBe(false)
+      expect(canSeeJob('controller', 'c', sj(stage))).toBe(['Special Costing', 'Special Rate Approval'].includes(stage))
     }
   })
   it('approver and GM see the Special queue stages', () => {

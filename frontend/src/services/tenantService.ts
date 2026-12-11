@@ -7,6 +7,8 @@ export interface SalesStageConfig {
   probability: number
   order:       number
   isWon:       boolean
+  /** Which job pipeline the column belongs to; absent or 'all' = shown on every pipeline. */
+  track?:      'regular' | 'special' | 'petty' | 'all'
 }
 
 export interface SolutionConfig {

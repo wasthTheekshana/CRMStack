@@ -18,7 +18,7 @@ interface Props {
   onChanged?: () => void
 }
 
-type InputKind = 'reason' | 'qaNo' | 'date' | 'siteCode' | 'agreementDate' | 'yesno'
+type InputKind = 'note' | 'reason' | 'qaNo' | 'date' | 'siteCode' | 'agreementDate' | 'yesno'
 const INPUT_FOR: Partial<Record<JobAction, { kind: InputKind; label: string }>> = {
   reject:           { kind: 'reason', label: 'Reason for rejecting (required)' },
   request_revision: { kind: 'reason', label: 'What needs revising? (required)' },
@@ -27,6 +27,8 @@ const INPUT_FOR: Partial<Record<JobAction, { kind: InputKind; label: string }>> 
   send_quotation:   { kind: 'date',   label: 'Quotation sent date (required)' },
   enter_site_code:  { kind: 'siteCode', label: 'Oracle site code (required)' },
   sign_agreement:   { kind: 'agreementDate', label: 'Agreement signed date (required)' },
+  award:            { kind: 'note',  label: 'Confirmation source / remark (optional)' },
+  approve:          { kind: 'note',  label: 'Remark (optional)' },
   record_invoice:   { kind: 'yesno',  label: 'Was the first-month invoice raised?' },
 }
 
@@ -42,6 +44,8 @@ export function JobWorkflowPanel({ leadId, onChanged }: Props) {
   const [pending, setPending] = useState<JobAction | null>(null)
   const [value, setValue]     = useState('')
   const [quote, setQuote]     = useState(EMPTY_QUOTE)
+  const [tax, setTax]         = useState<'' | 'Exclusive' | 'Inclusive'>('')
+  const [remark, setRemark]   = useState('')
   const [busy, setBusy]       = useState(false)
   const [error, setError]     = useState<string | null>(null)
 
@@ -61,10 +65,12 @@ export function JobWorkflowPanel({ leadId, onChanged }: Props) {
     setBusy(true)
     setError(null)
     try {
-      await runJobAction(leadId, { action, ...extra })
+      await runJobAction(leadId, { action, ...(remark.trim() ? { remark: remark.trim() } : {}), ...extra })
       toast.success(`${JOB_ACTION_LABELS[action]} done`)
       setPending(null)
       setValue('')
+      setRemark('')
+      setTax('')
       setQuote(EMPTY_QUOTE)
       await load()
       onChanged?.()
@@ -77,7 +83,7 @@ export function JobWorkflowPanel({ leadId, onChanged }: Props) {
 
   const choose = (action: JobAction) => {
     setError(null)
-    if (inputFor(action, job?.track)) { setPending(action); setValue(''); setQuote(EMPTY_QUOTE); return }
+    if (inputFor(action, job?.track)) { setPending(action); setValue(''); setRemark(''); setTax(''); setQuote(EMPTY_QUOTE); return }
     void perform(action)
   }
 
@@ -85,24 +91,26 @@ export function JobWorkflowPanel({ leadId, onChanged }: Props) {
 
   const confirmPending = () => {
     if (!pending) return
+    if (pending === 'send_quotation' && !tax) { setError('Choose the tax status (Exclusive or Inclusive)'); return }
     if (isSpecialQuote) {
       if (!quote.sent) { setError('Quotation sent date is required'); return }
       if (!quote.due) { setError('Due / expiry date is required'); return }
       if (!quote.exec && !quote.month) { setError('Enter a scheduled execution date or a target month'); return }
       void perform(pending, {
-        quotationSentAt: quote.sent, dueDate: quote.due,
+        quotationSentAt: quote.sent, dueDate: quote.due, taxStatus: tax as 'Exclusive' | 'Inclusive',
         ...(quote.exec ? { executionDate: quote.exec } : {}),
         ...(quote.month ? { targetMonth: quote.month } : {}),
       })
       return
     }
     const spec = INPUT_FOR[pending]!
+    if (spec.kind === 'note') { void perform(pending, value.trim() ? { remark: value.trim() } : undefined); return }
     if (!value.trim()) { setError(`${spec.label.replace(' (required)', '')} is required`); return }
     void perform(pending, spec.kind === 'reason' ? { reason: value }
       : spec.kind === 'qaNo' ? { qaNo: value }
       : spec.kind === 'siteCode' ? { siteCode: value }
       : spec.kind === 'agreementDate' ? { agreementSignedAt: value }
-      : { quotationSentAt: value })
+      : { quotationSentAt: value, ...(pending === 'send_quotation' && tax ? { taxStatus: tax } : {}) })
   }
 
   if (loading) {
@@ -117,7 +125,7 @@ export function JobWorkflowPanel({ leadId, onChanged }: Props) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm font-semibold">Job {jobRef(job.track, job.serialNo)}</span>
-        {job.company && <Badge variant="outline">{job.company}</Badge>}
+        {job.track === 'special' && job.company && <Badge variant="outline">{job.company}</Badge>}
         <Badge variant="secondary">{job.division}</Badge>
         <Badge>{job.stage}</Badge>
         <Badge variant="outline">{job.status}</Badge>
@@ -139,7 +147,8 @@ export function JobWorkflowPanel({ leadId, onChanged }: Props) {
         {job.promotedBy && (<><dt className="text-muted-foreground">Promoted by</dt><dd>{job.promotedBy}</dd></>)}
         {job.inspectedBy && (<><dt className="text-muted-foreground">Inspected by</dt><dd>{job.inspectedBy}</dd></>)}
         {job.jobType && (<><dt className="text-muted-foreground">Type of job</dt><dd>{job.jobType}</dd></>)}
-        {job.advanceChequeAmount != null && job.priceVisible && (<><dt className="text-muted-foreground">Advance cheque</dt><dd>LKR {Number(job.advanceChequeAmount).toLocaleString('en-LK')}</dd></>)}
+        {job.paymentResponsibleBy && (<><dt className="text-muted-foreground">Payment responsible by</dt><dd>{job.paymentResponsibleBy}</dd></>)}
+        {job.quotationTaxStatus && (<><dt className="text-muted-foreground">Quotation tax</dt><dd>{job.quotationTaxStatus}</dd></>)}
         {(job.formFields ?? []).filter((f) => f.value !== null && f.value !== '').map((f) => (
           <span key={f.id} className="contents"><dt className="text-muted-foreground">{f.label}</dt><dd>{String(f.value)}</dd></span>
         ))}
@@ -202,6 +211,23 @@ export function JobWorkflowPanel({ leadId, onChanged }: Props) {
               type={spec.kind === 'date' || spec.kind === 'agreementDate' ? 'date' : 'text'}
               onChange={(e) => setValue(e.target.value)}
             />
+          )}
+          {pending === 'send_quotation' && (
+            <div className="space-y-1.5">
+              <Label htmlFor="job-tax">Tax status (required)</Label>
+              <select id="job-tax" value={tax} onChange={(e) => setTax(e.target.value as '' | 'Exclusive' | 'Inclusive')}
+                className="h-9 w-full rounded-md border bg-background px-3 text-sm">
+                <option value="">Select…</option>
+                <option value="Exclusive">Exclusive of tax</option>
+                <option value="Inclusive">Inclusive of tax</option>
+              </select>
+            </div>
+          )}
+          {spec.kind !== 'reason' && spec.kind !== 'note' && (
+            <div className="space-y-1.5">
+              <Label htmlFor="job-remark">Remark (optional)</Label>
+              <Input id="job-remark" value={remark} maxLength={1000} onChange={(e) => setRemark(e.target.value)} />
+            </div>
           )}
           <div className="flex gap-2">
             {spec.kind === 'yesno' ? (

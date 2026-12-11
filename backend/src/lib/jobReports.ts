@@ -25,13 +25,15 @@ export interface JobReportRow {
   dueDate: string | null
   createdAt: string
   latestAmount: number | null
+  /** When the rate reached an approver (YYYY-MM-DD); drives the rate-delay alert. */
+  approvalRequestedAt?: string | null
 }
 
 /** Lead times from the scope document (section 12, item 12). Admin-editable settings are a later step. */
-export interface AlertConfig { stalledDays: number; agreementDays: number[]; executionDays: number[] }
-export const DEFAULT_ALERT_CONFIG: AlertConfig = { stalledDays: 14, agreementDays: [45, 30], executionDays: [30, 14, 7] }
+export interface AlertConfig { stalledDays: number; agreementDays: number[]; executionDays: number[]; rateDays?: number }
+export const DEFAULT_ALERT_CONFIG: AlertConfig = { stalledDays: 14, agreementDays: [45, 30], executionDays: [30, 14, 7], rateDays: 2 }
 
-export type AlertKind = 'quote_stalled' | 'agreement_expiry' | 'execution_due' | 'execution_overdue'
+export type AlertKind = 'quote_stalled' | 'agreement_expiry' | 'execution_due' | 'execution_overdue' | 'rate_delay'
 export interface JobAlert {
   leadId: string
   ref: string
@@ -50,10 +52,10 @@ const daysBetween = (from: string, to: string) =>
 /** Alert kinds each role is told about (scope document section 8). */
 export function alertKindsFor(role: Role): AlertKind[] {
   switch (role) {
-    case 'admin':
+    case 'admin':      return ['quote_stalled', 'agreement_expiry', 'execution_due', 'execution_overdue', 'rate_delay']
     case 'sales':      return ['quote_stalled', 'agreement_expiry', 'execution_due', 'execution_overdue']
     case 'approver':
-    case 'gm':         return ['agreement_expiry', 'execution_due', 'execution_overdue']
+    case 'gm':         return ['rate_delay', 'agreement_expiry', 'execution_due', 'execution_overdue']
     case 'om':         return ['execution_due', 'execution_overdue']
     case 'legal':      return ['agreement_expiry']
     default:           return []
@@ -68,7 +70,9 @@ export function shouldNotify(user: { role: Role; id: string }, kind: AlertKind, 
 /** The smallest lead time that still covers `left` days: the band a job has reached. */
 const tightest = (days: number[], left: number) => String(Math.min(...days.filter((d) => left <= d)))
 
-const QUOTE_OUT_STAGES = ['Client Follow-Up', 'Special Confirmation']
+/** Stages where an awarded Special or Pest Control job waits for its execution date. */
+const SCHEDULED_STAGES = ['Scheduled Backlog', 'Pest Execution']
+const QUOTE_OUT_STAGES = ['Client Follow-Up', 'Special Confirmation', 'Pest Follow-Up']
 
 /** Last calendar day (YYYY-MM-DD) of a YYYY-MM month. */
 function lastDayOfMonth(ym: string): string {
@@ -110,6 +114,11 @@ export function computeAlerts(
       if (waiting > cfg.stalledDays) push('quote_stalled', 'red', `stalled:${r.quotationSentAt}`, `Quotation waiting ${waiting} days for a reply`)
     }
 
+    if (/Rate Approval$/.test(r.stage) && r.approvalRequestedAt) {
+      const waiting = daysBetween(r.approvalRequestedAt, today)
+      if (waiting > (cfg.rateDays ?? 2)) push('rate_delay', 'red', `rate:${r.approvalRequestedAt}`, `Rate not approved after ${waiting} days`)
+    }
+
     if (r.stage === 'Awarded' && r.agreementExpiresAt) {
       const left = daysBetween(today, r.agreementExpiresAt)
       const first = Math.max(...cfg.agreementDays)
@@ -118,7 +127,7 @@ export function computeAlerts(
       else if (left <= first) push('agreement_expiry', left <= last ? 'red' : 'amber', tightest(cfg.agreementDays, left), `Agreement expires in ${left} days`)
     }
 
-    if (r.stage === 'Scheduled Backlog') {
+    if (SCHEDULED_STAGES.includes(r.stage)) {
       const t = executionTiming(r, today)
       if (t) {
         const left = t.left
@@ -190,7 +199,7 @@ export function reportRows(report: ReportName, rows: JobReportRow[], today: stri
     case 'pending_site_codes':
       return rows.filter((r) => r.stage === 'Awarded' && ['Awarded', 'Agreement Signed'].includes(r.status)).map(shaped)
     case 'pending_special':
-      return rows.filter((r) => r.stage === 'Scheduled Backlog').map((r) => {
+      return rows.filter((r) => SCHEDULED_STAGES.includes(r.stage)).map((r) => {
         return { ...shaped(r), overdue: executionTiming(r, today)?.overdue ? 'Yes' : 'No' }
       })
     case 'funnel':
@@ -200,7 +209,7 @@ export function reportRows(report: ReportName, rows: JobReportRow[], today: stri
 
 // ─── Funnel summary ─────────────────────────────────────────────────────────────
 
-const AWARDED_STAGES = ['Awarded', 'Scheduled Backlog', 'Completed']
+const AWARDED_STAGES = ['Awarded', 'Scheduled Backlog', 'Pest Execution', 'Completed']
 
 export interface StageSummary { stage: string; count: number; value: number | null }
 

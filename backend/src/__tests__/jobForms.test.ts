@@ -29,8 +29,9 @@ describe('validateJobForms', () => {
     expect(validateJobForms({ special: { hidden: [], extra: [field({ type: 'select', options: ['A', 'B'] })] } }).ok).toBe(true)
   })
   it('hides only optional built-ins', () => {
-    expect(HIDEABLE.regular).toEqual(['jobType', 'company', 'customerType', 'promotedBy', 'comments'])
-    expect(HIDEABLE.petty).toContain('advanceChequeAmount')
+    expect(HIDEABLE.regular).toEqual(['jobType', 'customerType', 'promotedBy', 'comments'])
+    expect(HIDEABLE.special).toContain('paymentResponsibleBy')
+    expect(HIDEABLE.petty).not.toContain('company')
   })
 })
 

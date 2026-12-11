@@ -1,4 +1,4 @@
-import { validateNewJob } from '../lib/jobInput'
+import { validateNewJob, validateNewSpecialJob } from '../lib/jobInput'
 import { HIDEABLE } from '../lib/jobForms'
 import { DEFAULT_LOOKUP_LISTS, sourcesFor, validateLookupLists } from '../lib/lookupLists'
 
@@ -7,21 +7,23 @@ const base = {
   division: 'Janitorial', omId: 'om-1', inquirySourceId: 'src_office', solution: 'Cleaning',
 }
 
-describe('Company (AES / ABL) on Regular jobs', () => {
-  const company = (body: object, hidden: string[] = []) => {
-    const r = validateNewJob(body, hidden)
-    return r.ok ? r.value.company : r.error
-  }
-  it('defaults to AES and accepts ABL', () => {
-    expect(company(base)).toBe('AES')
-    expect(company({ ...base, company: 'ABL' })).toBe('ABL')
+describe('Company (AES / ABL) is a Special-job field only', () => {
+  it('a Regular job carries no company, even when one is sent', () => {
+    const r = validateNewJob(base)
+    expect(r.ok && r.value.company).toBeUndefined()
+  })
+  it('a Special job defaults to AES and accepts ABL', () => {
+    const co = (b: object, h: string[] = []) => { const r = validateNewSpecialJob(b, h); return r.ok ? r.value.company : r.error }
+    expect(co(base)).toBe('AES')
+    expect(co({ ...base, company: 'ABL' })).toBe('ABL')
+    expect(co({ ...base, company: 'ABL' }, ['company'])).toBe('AES')
   })
   it('refuses any other company', () => {
-    expect(validateNewJob({ ...base, company: 'XYZ' }).ok).toBe(false)
+    expect(validateNewSpecialJob({ ...base, company: 'XYZ' }).ok).toBe(false)
   })
-  it('can be switched off on the Regular form', () => {
-    expect(HIDEABLE.regular).toContain('company')
-    expect(company({ ...base, company: 'ABL' }, ['company'])).toBe('AES')
+  it('is not offered on the Regular or Pest Control forms', () => {
+    expect(HIDEABLE.regular).not.toContain('company')
+    expect(HIDEABLE.special).toContain('company')
   })
 })
 

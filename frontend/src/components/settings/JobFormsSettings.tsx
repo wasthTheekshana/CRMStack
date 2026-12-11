@@ -16,17 +16,18 @@ const TRACKS: { id: Track; label: string }[] = [
 ]
 const SPECIAL_OPTIONAL = [
   ['company', 'Company (AES / ABL)'], ['customerType', 'Customer (New / Regular)'], ['promotedBy', 'Job promoted by'],
-  ['inspectedBy', 'Job inspected by'], ['quotationPreparedBy', 'Quotation prepared by'], ['advanceChequeAmount', 'Advance cheque amount'],
+  ['inspectedBy', 'Job inspected by'], ['quotationPreparedBy', 'Quotation prepared by'], ['paymentResponsibleBy', 'Payment responsible by'],
   ['comments', 'Comments'],
 ] as const
+const PEST_OPTIONAL = SPECIAL_OPTIONAL.filter(([k]) => k !== 'company' && k !== 'paymentResponsibleBy')
 /** Built-in fields the admin may switch off. Everything else is needed by the workflow. */
 const HIDEABLE: Record<Track, readonly (readonly [string, string])[]> = {
   regular: [
-    ['company', 'Company (AES / ABL)'], ['jobType', 'Type of job (New / Ongoing site)'],
+    ['jobType', 'Type of job (New / Ongoing site)'],
     ['customerType', 'Customer (New / Regular)'], ['promotedBy', 'Job promoted by'], ['comments', 'Comments'],
   ],
   special: SPECIAL_OPTIONAL,
-  petty: SPECIAL_OPTIONAL,
+  petty: PEST_OPTIONAL,
 }
 const EMPTY: JobFormsConfig = {
   regular: { hidden: [], extra: [] }, special: { hidden: [], extra: [] }, petty: { hidden: [], extra: [] },

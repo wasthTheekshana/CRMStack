@@ -12,7 +12,7 @@ export interface NewJobInput {
   omId:            string
   inquirySourceId: string
   solution:        string
-  /** AES or ABL, on every job type. */
+  /** AES or ABL: Special jobs only (demo feedback, Dec 2026). */
   company?:             string
   /** New or Regular (existing) customer, who promoted the job, and free comments: every job type. */
   customerType?:       string
@@ -21,7 +21,8 @@ export interface NewJobInput {
   // Special and Pest Control only (scope document 5.4).
   inspectedBy?:         string
   quotationPreparedBy?: string
-  advanceChequeAmount?: number
+  /** Free text, Special jobs only. Who pays (demo feedback, Dec 2026). */
+  paymentResponsibleBy?: string
   // Regular jobs: recorded only; both types follow every stage (AES answer to Q1).
   jobType?:            string
 }
@@ -65,11 +66,10 @@ export function validateNewJob(
   }
   const jobType = hidden.includes('jobType') || !jobTypeRaw ? 'New Site' : jobTypeRaw
 
-  const companyRaw = (typeof src.company === 'string' && src.company.trim()) || 'AES'
-  if (!(COMPANIES as readonly string[]).includes(companyRaw)) {
+  const companyRaw = typeof src.company === 'string' ? src.company.trim() : ''
+  if (companyRaw && !(COMPANIES as readonly string[]).includes(companyRaw)) {
     return { ok: false, error: `company must be one of: ${COMPANIES.join(', ')}` }
   }
-  const company = hidden.includes('company') ? 'AES' : companyRaw
 
   // Optional on every job type; the admin may hide each on a form.
   const customerType = typeof src.customerType === 'string' ? src.customerType.trim() : ''
@@ -86,7 +86,7 @@ export function validateNewJob(
   return {
     ok: true,
     value: {
-      ...(out as unknown as NewJobInput), jobType, company, ...(companyId ? { companyId } : {}),
+      ...(out as unknown as NewJobInput), jobType, ...(companyRaw ? { company: companyRaw } : {}), ...(companyId ? { companyId } : {}),
       ...keep('customerType', customerType), ...keep('promotedBy', promotedBy), ...keep('comments', comments),
     },
   }
@@ -111,14 +111,8 @@ export function validateNewSpecialJob(
   for (const [k, v] of Object.entries(optional)) {
     if (v && v.length > MAX_LEN) return { ok: false, error: `${k} must be at most ${MAX_LEN} characters` }
   }
-  let advanceChequeAmount: number | undefined
-  const advRaw = src.advanceChequeAmount
-  if (advRaw !== undefined && advRaw !== null && advRaw !== '') {
-    const n = typeof advRaw === 'number' ? advRaw : Number(advRaw)
-    if (!Number.isFinite(n) || n < 0) return { ok: false, error: 'advanceChequeAmount must be a number of zero or more' }
-    if (Math.abs(n * 100 - Math.round(n * 100)) > 1e-6) return { ok: false, error: 'advanceChequeAmount can have at most 2 decimal places' }
-    advanceChequeAmount = n
-  }
+  const payer = text('paymentResponsibleBy')
+  if (payer && payer.length > MAX_LEN) return { ok: false, error: `paymentResponsibleBy must be at most ${MAX_LEN} characters` }
   const kept = (k: string) => !hidden.includes(k)
   const picked = Object.fromEntries(Object.entries(optional).filter(([k, v]) => v && kept(k)))
   return {
@@ -126,7 +120,8 @@ export function validateNewSpecialJob(
     value: {
       ...common.value,
       ...picked,
-      ...(advanceChequeAmount !== undefined && kept('advanceChequeAmount') ? { advanceChequeAmount } : {}),
+      company: hidden.includes('company') ? 'AES' : (common.value.company ?? 'AES'),
+      ...(payer && kept('paymentResponsibleBy') ? { paymentResponsibleBy: payer } : {}),
     },
   }
 }

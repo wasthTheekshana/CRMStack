@@ -28,6 +28,8 @@ interface KanbanBoardProps {
   onPositionChange?: (leadId: string, newPosition: number, stage: SalesStage) => Promise<unknown>
   /** Reload leads after a job workflow action or price change in the card dialog. */
   onJobChanged?: () => void
+  /** Show only this job type's stages ('all' shows every column). */
+  track?: string
 }
 
 export function KanbanBoard({
@@ -37,8 +39,10 @@ export function KanbanBoard({
   onLeadDelete,
   onPositionChange,
   onJobChanged,
+  track = 'all',
 }: KanbanBoardProps) {
-  const salesStages = useSalesStages()
+  const allStages = useSalesStages()
+  const salesStages = track === 'all' ? allStages : allStages.filter((s) => !s.track || s.track === 'all' || s.track === track)
   const getDefaultProbability = useDefaultProbability()
   const { expiryMap, refetch: refetchExpiry } = useLeadExpiry()
   const [leads, setLeads] = useState<Lead[]>(leadsProp)

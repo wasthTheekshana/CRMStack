@@ -39,6 +39,9 @@ export const mapJob = (r: Record<string, unknown>) => ({
   comments:        (r.comments as string | null) ?? null,
   jobType:        (r.job_type as string | null) ?? null,
   advanceChequeAmount: r.advance_cheque_amount == null ? null : Number(r.advance_cheque_amount),
+  paymentResponsibleBy: (r.payment_responsible_by as string | null) ?? null,
+  quotationTaxStatus: (r.quotation_tax_status as string | null) ?? null,
+  approvalRequestedAt: r.approval_requested_at ?? null,
   ownerId:         (r.owner_id as string | undefined),
 });
 export type Job = ReturnType<typeof mapJob>;
@@ -89,13 +92,13 @@ export async function insertJobWithLead(p: {
     await client.query(
       `INSERT INTO lead_jobs
          (lead_id, tenant_id, track, serial_no, division, om_id, inquiry_source_id, stage, status,
-          company, customer_type, inspected_by, quotation_prepared_by, promoted_by, job_type, advance_cheque_amount, comments)
+          company, customer_type, inspected_by, quotation_prepared_by, promoted_by, job_type, payment_responsible_by, comments)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
       [leadId, p.tenantId, p.track, serialNo, p.input.division, p.input.omId,
        p.input.inquirySourceId, p.stage, p.status,
        p.input.company ?? null, p.input.customerType ?? null, p.input.inspectedBy ?? null,
        p.input.quotationPreparedBy ?? null, p.input.promotedBy ?? null,
-       p.track === 'regular' ? (p.input.jobType ?? 'New Site') : null, p.input.advanceChequeAmount ?? null,
+       p.track === 'regular' ? (p.input.jobType ?? 'New Site') : null, p.input.paymentResponsibleBy ?? null,
        p.input.comments ?? null],
     );
     await client.query('COMMIT');
@@ -138,6 +141,7 @@ export async function updateJobState(
     'approved_at', 'site_code', 'site_code_at', 'agreement_signed_at', 'agreement_expires_at',
     'first_month_invoiced', 'invoice_recorded_at',
     'execution_date', 'target_month', 'due_date', 'completed_at',
+    'quotation_tax_status', 'approval_requested_at',
   ];
   const cols = Object.keys(extra).filter((k) => allowed.includes(k));
   const sets = ['stage = $3', 'status = $4', 'first_approver_id = $5', 'updated_at = NOW()',

@@ -67,7 +67,8 @@ export async function insertNextVersion(p: {
       || p.expected.firstApproverId !== p.next.firstApproverId;
     if (changed) {
       await client.query(
-        `UPDATE lead_jobs SET stage = $3, status = $4, first_approver_id = $5, updated_at = NOW()
+        `UPDATE lead_jobs SET stage = $3, status = $4, first_approver_id = $5, updated_at = NOW(),
+                approval_requested_at = CASE WHEN $3 LIKE '%Rate Approval' THEN NOW() ELSE approval_requested_at END
           WHERE lead_id = $1 AND tenant_id = $2`,
         [p.leadId, p.tenantId, p.next.stage, p.next.status, p.next.firstApproverId],
       );

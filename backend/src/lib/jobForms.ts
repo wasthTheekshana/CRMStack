@@ -16,12 +16,13 @@ export interface FormField {
 export interface TrackForm { hidden: string[]; extra: FormField[] }
 export type JobForms = Record<FormTrack, TrackForm>
 
-const SPECIAL_OPTIONAL = ['company', 'customerType', 'inspectedBy', 'quotationPreparedBy', 'promotedBy', 'advanceChequeAmount', 'comments']
+const SPECIAL_OPTIONAL = ['company', 'customerType', 'inspectedBy', 'quotationPreparedBy', 'promotedBy', 'paymentResponsibleBy', 'comments']
+const PEST_OPTIONAL = SPECIAL_OPTIONAL.filter((k) => k !== 'company' && k !== 'paymentResponsibleBy')
 /** Built-in fields that may be hidden. Everything else on the form is required for the workflow. */
 export const HIDEABLE: Record<FormTrack, string[]> = {
-  regular: ['jobType', 'company', 'customerType', 'promotedBy', 'comments'],
+  regular: ['jobType', 'customerType', 'promotedBy', 'comments'],
   special: SPECIAL_OPTIONAL,
-  petty: SPECIAL_OPTIONAL,
+  petty: PEST_OPTIONAL,
 }
 
 export const DEFAULT_JOB_FORMS: JobForms = {

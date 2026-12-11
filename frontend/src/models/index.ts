@@ -52,6 +52,10 @@ export interface Lead {
   jobStage?: string | null
   jobTrack?: string | null
   jobSerialNo?: number | null
+  jobQaNo?: string | null
+  jobDivision?: string | null
+  jobOmId?: string | null
+  jobInquirySourceId?: string | null
   inactiveReason?: string | null
   position?: number
   isDeleted?: boolean
