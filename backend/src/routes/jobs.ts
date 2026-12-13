@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { requireAuth } from '../middleware/auth';
 import { validateUUIDParam } from '../middleware/validateUUID';
 import { listPrices, addPrice } from '../controllers/priceController';
-import { createRegularJob, createSpecialJob, createPettyJob, getJob, actOnJob, seedRegularStages, setJobNumberStart, listOperationManagers } from '../controllers/jobController';
+import { createRegularJob, createSpecialJob, createPettyJob, getJob, actOnJob, seedRegularStages, setJobNumberStart, changeOperationManager, listOperationManagers } from '../controllers/jobController';
 
 import { listHistory, exportHistory, importHistory } from '../controllers/jobHistoryController';
 import { getOverview, exportReport, runAlerts } from '../controllers/jobReportController';
@@ -21,6 +21,7 @@ router.post('/special',             requireAuth, createSpecialJob);
 router.post('/petty',               requireAuth, createPettyJob);
 router.post('/regular/seed-stages', requireAuth, seedRegularStages);
 router.post('/number-start',        requireAuth, setJobNumberStart);
+router.post('/:leadId/operation-manager', requireAuth, validateUUIDParam('leadId'), changeOperationManager);
 router.post('/:leadId/actions',     requireAuth, validateUUIDParam('leadId'), actOnJob);
 router.get('/:leadId/prices',       requireAuth, validateUUIDParam('leadId'), listPrices);
 router.post('/:leadId/prices',      requireAuth, validateUUIDParam('leadId'), addPrice);

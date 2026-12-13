@@ -231,3 +231,12 @@ export async function raiseCounter(tenantId: string, series: string, lastNo: num
   );
   return r.rows[0].last_no as number;
 }
+
+/** Move a job to another Operation Manager. False when someone else changed it first. */
+export async function setJobOperationManager(leadId: string, tenantId: string, expectedOmId: string, omId: string): Promise<boolean> {
+  const r = await query(
+    'UPDATE lead_jobs SET om_id = $4, updated_at = NOW() WHERE lead_id = $1 AND tenant_id = $2 AND om_id = $3',
+    [leadId, tenantId, expectedOmId, omId],
+  );
+  return (r.rowCount ?? 0) > 0;
+}

@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { PricePanel } from '@/components/jobs/PricePanel'
+import { OperationManagerField } from '@/components/jobs/OperationManagerField'
 import {
   fetchJob, runJobAction, jobRef, JOB_ACTION_LABELS,
   type ActionPayload, type JobAction, type JobDetail,
@@ -130,7 +131,9 @@ export function JobWorkflowPanel({ leadId, onChanged }: Props) {
 
       <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
         {job.inquirySourceName && (<><dt className="text-muted-foreground">Inquiry source</dt><dd>{job.inquirySourceName}</dd></>)}
-        {job.omName && (<><dt className="text-muted-foreground">Operation Manager</dt><dd>{job.omName}</dd></>)}
+        {job.omName && (<><dt className="text-muted-foreground">Operation Manager</dt><dd>
+          <OperationManagerField leadId={leadId} omId={job.omId} omName={job.omName} onChanged={async () => { await load(); onChanged?.() }} />
+        </dd></>)}
         {job.referenceNo && (<><dt className="text-muted-foreground">Reference no.</dt><dd>{job.referenceNo}</dd></>)}
         {job.qaNo && (<><dt className="text-muted-foreground">Job no.</dt><dd>{job.qaNo}</dd></>)}
         {job.quotationSentAt && (<><dt className="text-muted-foreground">Quotation sent</dt><dd>{String(job.quotationSentAt).slice(0, 10)}</dd></>)}

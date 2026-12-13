@@ -6,6 +6,7 @@ import { jobRef } from '../lib/jobRef';
 import { recordAudit, actorOf } from '../lib/audit';
 import { findCompanyById, findOrCreateCompany } from '../models/companyModel';
 import { formatJobNo, jobNumberParts } from '../lib/jobNumbers';
+import { omChangeError } from '../lib/omChange';
 import { findLeadById } from '../models/leadModel';
 import { createNotification } from '../models/notificationModel';
 import {
@@ -23,7 +24,7 @@ import { countVersions } from '../models/priceModel';
 import { findOmNames } from '../models/jobReportModel';
 import {
   countLeadsOutsideStages, findActiveOperationManagers, findActiveUserIdsByRole, findActiveUserWithRole,
-  Job, findJobByLeadId, insertJobWithLead, updateJobState, raiseCounter,
+  Job, findJobByLeadId, insertJobWithLead, updateJobState, raiseCounter, setJobOperationManager,
 } from '../models/jobModel';
 
 type Track = 'regular' | 'special' | 'petty';
@@ -85,6 +86,44 @@ export async function setJobNumberStart(req: Request, res: Response) {
     const at = new Date();
     const saved = await raiseCounter(tenantId, jobNumberParts(series, at).noSeries, lastNo);
     res.json({ lastNo: saved, next: formatJobNo(series, at, saved + 1) });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Server error' });
+  }
+}
+
+/** POST /api/jobs/:leadId/operation-manager — admin moves a job to another Operation Manager. */
+export async function changeOperationManager(req: Request, res: Response) {
+  try {
+    const { role, userId, tenantId } = req.user!;
+    const job = await findJobByLeadId(req.params.leadId, tenantId);
+    if (!job || !jobVisibleTo(req, job)) {
+      res.status(404).json({ error: 'Job not found' });
+      return;
+    }
+    const omId = (req.body as { omId?: unknown } | undefined)?.omId;
+    const refused = omChangeError(role, job.omId, omId);
+    if (refused) {
+      res.status(refused.status).json({ error: refused.error });
+      return;
+    }
+    const next = omId as string;
+    if (!(await findActiveUserWithRole(next, tenantId, 'om'))) {
+      res.status(400).json({ error: 'omId must be an active Operation Manager in this workspace' });
+      return;
+    }
+    const names = await findOmNames(tenantId, [job.omId, next]);
+    const nameOf = (id: string) => names.find((n) => n.id === id)?.displayName ?? id;
+    if (!(await setJobOperationManager(job.leadId, tenantId, job.omId, next))) {
+      res.status(409).json({ error: 'This job was just updated by someone else. Reload and try again.' });
+      return;
+    }
+    void recordAudit({
+      ...actorOf(req), entityType: 'lead', entityId: job.leadId, action: 'update',
+      field: 'operation_manager', oldValue: nameOf(job.omId), newValue: nameOf(next),
+    });
+    void notifyTargets({ ...job, omId: next }, ['om'], `Job ${jobRef(job.track, job.serialNo)} is now assigned to you`, userId);
+    res.json({ omId: next, omName: nameOf(next) });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Server error' });

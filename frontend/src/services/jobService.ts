@@ -137,6 +137,12 @@ export const setJobNumberStart = (series: 'regular' | 'special', lastNo: number)
     body:   JSON.stringify({ series, lastNo }),
   })
 
+export const changeOperationManager = (leadId: string, omId: string) =>
+  apiFetch<{ omId: string; omName: string }>(`/api/jobs/${leadId}/operation-manager`, {
+    method: 'POST',
+    body:   JSON.stringify({ omId }),
+  })
+
 export const fetchJob = (leadId: string) =>
   apiFetch<JobDetail>(`/api/jobs/${leadId}`)
 
