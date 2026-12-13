@@ -31,14 +31,14 @@ export function matchesRoleQueue(lead: { jobStage?: string | null }, role: strin
 
 const TRACK_PREFIX: Record<string, string> = { regular: 'R', special: 'S', petty: 'P' }
 
-/** True when the search text matches the job number (e.g. "R-12") or the QAE / QA number. */
+/** True when the search text matches the Reference No, the Job No (e.g. QAE2600001) or the short ref (R-12). */
 export function matchesJobNumber(
-  lead: { jobTrack?: string | null; jobSerialNo?: number | null; jobQaNo?: string | null },
+  lead: { jobTrack?: string | null; jobSerialNo?: number | null; jobQaNo?: string | null; jobReferenceNo?: string | null },
   term: string,
 ): boolean {
   const t = term.trim().toLowerCase()
   if (!t) return false
-  if (lead.jobQaNo && lead.jobQaNo.toLowerCase().includes(t)) return true
+  if ([lead.jobQaNo, lead.jobReferenceNo].some((n) => n?.toLowerCase().includes(t))) return true
   if (lead.jobSerialNo == null) return false
   const ref = `${TRACK_PREFIX[lead.jobTrack ?? ''] ?? 'j'}-${lead.jobSerialNo}`.toLowerCase()
   return ref === t || ref.includes(t) && t.length >= 2

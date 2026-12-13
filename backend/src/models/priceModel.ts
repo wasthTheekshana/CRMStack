@@ -31,7 +31,7 @@ export async function listVersions(leadId: string, tenantId: string): Promise<Pr
 export async function insertNextVersion(p: {
   leadId: string; tenantId: string; userId: string;
   amount: number; reasonId?: string; notes?: string; clientRequestAt?: Date;
-  expected: JobState; next: JobState;
+  expected: JobState; next: JobState; role?: string;
 }): Promise<{ version: PriceVersion; previousAmount: number | null } | { conflict: true } | { limitReached: true } | { invalid: string }> {
   const client = await pool.connect();
   try {
@@ -58,7 +58,7 @@ export async function insertNextVersion(p: {
       await client.query('ROLLBACK');
       return { limitReached: true };
     }
-    const invalid = versionPreconditionError(count, p.reasonId);
+    const invalid = versionPreconditionError(count, p.reasonId, p.role);
     if (invalid) {
       await client.query('ROLLBACK');
       return { invalid };

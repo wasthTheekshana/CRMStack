@@ -283,9 +283,7 @@ const RULES: Rule[] = [
   {
     action: 'complete_costing', from: [{ stage: 'Costing', status: 'In Progress' }], roles: ['controller', 'admin'],
     check: (_s, i, f) =>
-      !present(i.qaNo) ? 'A QA / QAE reference number is required'
-      : tooLong(i.qaNo) ? `The QA / QAE number must be at most ${MAX_CODE} characters`
-      : f.priceVersionCount < 1 ? 'Enter a price before completing costing'
+      f.priceVersionCount < 1 ? 'Enter a price before completing costing'
       : null,
     to: () => to('Rate Approval', 'Pending GM Approval'), notify: ['gm'],
   },
@@ -316,11 +314,11 @@ const RULES: Rule[] = [
     to: () => to('Lost', 'Lost'), notify: [],
   },
   {
-    // A1: the controller prices the job while it is costed or awaiting approval.
-    // Editing a rate that is already pending approval sends it back to the GM.
-    action: 'add_price', from: [{ stage: 'Costing' }, { stage: 'Rate Approval' }], roles: ['controller', 'admin'],
-    to: (s) => (s.stage === 'Rate Approval' ? to('Rate Approval', 'Pending GM Approval') : s),
-    notify: (s) => (s.stage === 'Rate Approval' ? ['gm'] : []),
+    // A1: the controller prices the job while it is being costed. A rate already awaiting approval
+    // is locked (the GM requests a revision), so an approval can never race a price edit.
+    action: 'add_price', from: [{ stage: 'Costing' }], roles: ['controller', 'admin'],
+    to: (s) => s,
+    notify: () => [],
   },
   ...siteCodeRules(),
   ...agreementRules(),
@@ -454,7 +452,6 @@ export function fieldsSetByAction(
     }
     case 'record_invoice': return { first_month_invoiced: input.invoiced, invoice_recorded_at: now }
     case 'submit_bdc':     return { bdc_submitted_at: now }
-    case 'complete_costing': return input.qaNo?.trim() ? { qa_no: input.qaNo.trim() } : {}
     case 'send_quotation':
       if (before?.stage === S_QUOTE || before?.stage === P_QUOTE) {
         return {

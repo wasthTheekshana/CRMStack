@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { setJobNumberStart } from '@/services/jobService'
 import { apiFetch } from '@/config/api'
 import { useTenantStore } from '@/store/tenantStore'
 import { JobFormsSettings } from '@/components/settings/JobFormsSettings'
@@ -20,6 +21,7 @@ export function JobSettings() {
   const [saving, setSaving]       = useState(false)
   const [error, setError]         = useState<string | null>(null)
   const [seeding, setSeeding]     = useState(false)
+  const [numberStart, setNumberStart] = useState({ regular: '', special: '' })
   const [stray, setStray]         = useState<number | null>(null)
 
   useEffect(() => {
@@ -40,6 +42,18 @@ export function JobSettings() {
       setError(err instanceof Error ? err.message : 'Failed to save')
     } finally {
       setSaving(false)
+    }
+  }
+
+  const saveStart = async (series: 'regular' | 'special') => {
+    const n = Number(numberStart[series])
+    if (!numberStart[series].trim() || !Number.isInteger(n) || n < 0) { toast.error('Enter the last number used, digits only'); return }
+    try {
+      const r = await setJobNumberStart(series, n)
+      toast.success(`Next job number: ${r.next}`)
+      setNumberStart((v) => ({ ...v, [series]: '' }))
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to save')
     }
   }
 
@@ -103,6 +117,26 @@ export function JobSettings() {
           </div>
         )}
         <Button variant="outline" disabled={seeding} onClick={() => void seed(false)}>{seeding ? 'Setting up…' : 'Set up job stages'}</Button>
+      </section>
+
+      <section className="space-y-3 border-t pt-6">
+        <div>
+          <h3 className="font-semibold">Job numbers</h3>
+          <p className="text-sm text-muted-foreground">
+            To continue from your job sheets, enter the last number already used this year (digits only, without the year).
+            For QAE2601369 enter 1369; for 26-1145 enter 1145. The series never goes backwards.
+          </p>
+        </div>
+        {([['regular', 'Regular (QAE…)'], ['special', 'Special and Pest Control (26-…)']] as const).map(([series, label]) => (
+          <div key={series} className="flex flex-wrap items-end gap-2">
+            <div className="space-y-1.5">
+              <Label htmlFor={`num-${series}`}>{label}</Label>
+              <Input id={`num-${series}`} inputMode="numeric" value={numberStart[series]}
+                onChange={(e) => setNumberStart((v) => ({ ...v, [series]: e.target.value }))} />
+            </div>
+            <Button variant="outline" onClick={() => void saveStart(series)}>Set</Button>
+          </div>
+        ))}
       </section>
 
       <div className="border-t pt-6"><JobFormsSettings /></div>

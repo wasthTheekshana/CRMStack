@@ -74,6 +74,7 @@ export interface SpecialJobExtras {
 }
 
 export interface JobDetail extends SpecialJobExtras {
+  referenceNo?:    string | null
   leadId:          string
   track:           string
   serialNo:        number
@@ -115,15 +116,22 @@ export interface OperationManager {
 }
 
 export const createRegularJob = (input: NewRegularJobInput & SpecialJobExtras) =>
-  apiFetch<{ leadId: string; serialNo: number }>('/api/jobs/regular', {
+  apiFetch<{ leadId: string; serialNo: number; referenceNo: string; jobNo: string }>('/api/jobs/regular', {
     method: 'POST',
     body:   JSON.stringify(input),
   })
 
 export const createSpecialJob = (input: NewRegularJobInput & SpecialJobExtras, track: 'special' | 'petty' = 'special') =>
-  apiFetch<{ leadId: string; serialNo: number; ref: string }>(`/api/jobs/${track}`, {
+  apiFetch<{ leadId: string; serialNo: number; ref: string; referenceNo: string; jobNo: string }>(`/api/jobs/${track}`, {
     method: 'POST',
     body:   JSON.stringify(input),
+  })
+
+/** Continue a yearly job-number series after the last number used in AES's own sheets. */
+export const setJobNumberStart = (series: 'regular' | 'special', lastNo: number) =>
+  apiFetch<{ lastNo: number; next: string }>('/api/jobs/number-start', {
+    method: 'POST',
+    body:   JSON.stringify({ series, lastNo }),
   })
 
 export const fetchJob = (leadId: string) =>

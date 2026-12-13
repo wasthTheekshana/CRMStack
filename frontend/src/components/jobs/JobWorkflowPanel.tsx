@@ -18,12 +18,11 @@ interface Props {
   onChanged?: () => void
 }
 
-type InputKind = 'note' | 'reason' | 'qaNo' | 'date' | 'siteCode' | 'agreementDate' | 'yesno'
+type InputKind = 'note' | 'reason' | 'date' | 'siteCode' | 'agreementDate' | 'yesno'
 const INPUT_FOR: Partial<Record<JobAction, { kind: InputKind; label: string }>> = {
   reject:           { kind: 'reason', label: 'Reason for rejecting (required)' },
   request_revision: { kind: 'reason', label: 'What needs revising? (required)' },
   lose:             { kind: 'reason', label: 'Reason the job was lost (required)' },
-  complete_costing: { kind: 'qaNo',   label: 'QA / QAE reference number (required)' },
   send_quotation:   { kind: 'date',   label: 'Quotation sent date (required)' },
   enter_site_code:  { kind: 'siteCode', label: 'Oracle site code (required)' },
   sign_agreement:   { kind: 'agreementDate', label: 'Agreement signed date (required)' },
@@ -32,9 +31,7 @@ const INPUT_FOR: Partial<Record<JobAction, { kind: InputKind; label: string }>> 
   record_invoice:   { kind: 'yesno',  label: 'Was the first-month invoice raised?' },
 }
 
-/** Special jobs are costed by the OM without a QA number, so that step asks for nothing. */
-const inputFor = (action: JobAction, track: string | undefined) =>
-  track !== 'regular' && action === 'complete_costing' ? undefined : INPUT_FOR[action]
+const inputFor = (action: JobAction) => INPUT_FOR[action]
 
 const EMPTY_QUOTE = { sent: '', exec: '', month: '', due: '' }
 
@@ -83,7 +80,7 @@ export function JobWorkflowPanel({ leadId, onChanged }: Props) {
 
   const choose = (action: JobAction) => {
     setError(null)
-    if (inputFor(action, job?.track)) { setPending(action); setValue(''); setRemark(''); setTax(''); setQuote(EMPTY_QUOTE); return }
+    if (inputFor(action)) { setPending(action); setValue(''); setRemark(''); setTax(''); setQuote(EMPTY_QUOTE); return }
     void perform(action)
   }
 
@@ -107,7 +104,6 @@ export function JobWorkflowPanel({ leadId, onChanged }: Props) {
     if (spec.kind === 'note') { void perform(pending, value.trim() ? { remark: value.trim() } : undefined); return }
     if (!value.trim()) { setError(`${spec.label.replace(' (required)', '')} is required`); return }
     void perform(pending, spec.kind === 'reason' ? { reason: value }
-      : spec.kind === 'qaNo' ? { qaNo: value }
       : spec.kind === 'siteCode' ? { siteCode: value }
       : spec.kind === 'agreementDate' ? { agreementSignedAt: value }
       : { quotationSentAt: value, ...(pending === 'send_quotation' && tax ? { taxStatus: tax } : {}) })
@@ -119,7 +115,7 @@ export function JobWorkflowPanel({ leadId, onChanged }: Props) {
   if (!job) return <p className="text-sm text-muted-foreground py-4">This lead is not a job.</p>
 
   const buttons = job.allowedActions.filter((a) => a !== 'add_price')
-  const spec = pending ? inputFor(pending, job.track) : null
+  const spec = pending ? inputFor(pending) : null
 
   return (
     <div className="space-y-4">
@@ -132,7 +128,8 @@ export function JobWorkflowPanel({ leadId, onChanged }: Props) {
       </div>
 
       <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
-        {job.qaNo && (<><dt className="text-muted-foreground">QA / QAE no.</dt><dd>{job.qaNo}</dd></>)}
+        {job.referenceNo && (<><dt className="text-muted-foreground">Reference no.</dt><dd>{job.referenceNo}</dd></>)}
+        {job.qaNo && (<><dt className="text-muted-foreground">Job no.</dt><dd>{job.qaNo}</dd></>)}
         {job.quotationSentAt && (<><dt className="text-muted-foreground">Quotation sent</dt><dd>{String(job.quotationSentAt).slice(0, 10)}</dd></>)}
         {job.siteCode && (<><dt className="text-muted-foreground">Site code</dt><dd>{job.siteCode}</dd></>)}
         {job.approvedAt && (<><dt className="text-muted-foreground">Rate approved</dt><dd>{String(job.approvedAt).slice(0, 10)}</dd></>)}

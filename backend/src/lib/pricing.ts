@@ -8,6 +8,7 @@ import type { Role } from './permissions'
 export const MAX_PRICE_VERSIONS = 10
 /** Authorised revisions after the original rate. Only an admin may go beyond this (demo feedback, Dec 2026). */
 export const MAX_AUTHORISED_REVISIONS = 3
+const REVISION_LIMIT_ERROR = `A rate can be revised at most ${MAX_AUTHORISED_REVISIONS} revisions; ask an admin to authorise more`
 
 /**
  * A1 (ruling): the controller prices the job while it is being costed; sales revise the
@@ -69,7 +70,7 @@ export function validateNewPrice(
   }
 
   if (role && role !== 'admin' && versionCount >= 1 + MAX_AUTHORISED_REVISIONS) {
-    return { ok: false, error: `A rate can be revised at most ${MAX_AUTHORISED_REVISIONS} revisions; ask an admin to authorise more` }
+    return { ok: false, error: REVISION_LIMIT_ERROR }
   }
 
   const amount = src.amount
@@ -124,7 +125,8 @@ export function canChangeRate(p: { role: Role; userId: string; track: string; ra
  * Rules that must hold at the moment a version is inserted, so they are checked again inside the
  * row lock (two first prices submitted together would both have passed the earlier, unlocked check).
  */
-export function versionPreconditionError(existingVersions: number, reasonId: string | undefined): string | null {
+export function versionPreconditionError(existingVersions: number, reasonId: string | undefined, role?: string): string | null {
+  if (role && role !== 'admin' && existingVersions >= 1 + MAX_AUTHORISED_REVISIONS) return REVISION_LIMIT_ERROR
   if (existingVersions >= 1 && !reasonId) return 'A revision reason is required for every price after the first'
   return null
 }

@@ -122,6 +122,11 @@ describe('versionPreconditionError (checked again inside the price lock)', () =>
   })
   it('accepts the first version without a reason, and later ones with a reason', () => {
     expect(versionPreconditionError(0, undefined)).toBeNull()
+  })
+  it('enforces the 3-revision limit inside the lock for non-admins only', () => {
+    expect(versionPreconditionError(4, 'rev_customer_request', 'controller')).toMatch(/3 revisions/)
+    expect(versionPreconditionError(4, 'rev_customer_request', 'admin')).toBeNull()
+    expect(versionPreconditionError(3, 'rev_customer_request', 'controller')).toBeNull()
     expect(versionPreconditionError(2, 'rev_customer_request')).toBeNull()
   })
 })

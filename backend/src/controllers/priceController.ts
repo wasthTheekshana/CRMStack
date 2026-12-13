@@ -67,7 +67,7 @@ export async function addPrice(req: Request, res: Response) {
     const stateChanged = before.stage !== result.state.stage || before.status !== result.state.status
       || before.firstApproverId !== result.state.firstApproverId;
     const inserted = await insertNextVersion({
-      leadId: job.leadId, tenantId, userId, ...parsed.value, expected: before, next: result.state,
+      leadId: job.leadId, tenantId, userId, ...parsed.value, expected: before, next: result.state, role,
     });
     if ('conflict' in inserted) {
       res.status(409).json({ error: 'This job was just updated by someone else. Reload and try again.' });

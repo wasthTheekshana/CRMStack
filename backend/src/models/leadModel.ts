@@ -20,6 +20,7 @@ export const mapLead = (row: Record<string, unknown>) => ({
   jobStage:         (row.job_stage as string | undefined) ?? null,
   jobTrack:         (row.job_track as string | undefined) ?? null,
   jobSerialNo:      (row.job_serial_no as number | undefined) ?? null,
+  jobReferenceNo:   (row.job_reference_no as string | undefined) ?? null,
   jobQaNo:          (row.job_qa_no as string | undefined) ?? null,
   jobDivision:      (row.job_division as string | undefined) ?? null,
   jobOmId:          (row.job_om_id as string | undefined) ?? null,
@@ -36,7 +37,7 @@ export async function findAllLeads(userId: string, tenantId: string, role: Role)
   const base = `
     SELECT l.*,
            COALESCE(c.name, l.company_name) AS company_name,
-           j.stage AS job_stage, j.track AS job_track, j.serial_no AS job_serial_no, j.qa_no AS job_qa_no,
+           j.stage AS job_stage, j.track AS job_track, j.serial_no AS job_serial_no, j.qa_no AS job_qa_no, j.reference_no AS job_reference_no,
            j.division AS job_division, j.om_id AS job_om_id, j.inquiry_source_id AS job_inquiry_source_id
       FROM leads l
       LEFT JOIN companies c ON c.id = l.company_id AND c.tenant_id = l.tenant_id

@@ -1,3 +1,4 @@
+import { formatJobNo, formatReferenceNo, jobNumberParts } from '../lib/jobNumbers';
 import type { PoolClient } from 'pg';
 import { pool, query } from '../config/db';
 import type { NewJobInput } from '../lib/jobInput';
@@ -17,6 +18,7 @@ export const mapJob = (r: Record<string, unknown>) => ({
   status:          r.status as string,
   firstApproverId: (r.first_approver_id as string | null) ?? null,
   qaNo:            (r.qa_no as string | null) ?? null,
+  referenceNo:     (r.reference_no as string | null) ?? null,
   rejectReason:    (r.reject_reason as string | null) ?? null,
   lossReason:      (r.loss_reason as string | null) ?? null,
   bdcSubmittedAt:  r.bdc_submitted_at ?? null,
@@ -61,7 +63,7 @@ export async function insertJobWithLead(p: {
   tenantId: string; ownerId: string; ownerEmail: string; companyId: string | null;
   input: NewJobInput; track: 'regular' | 'special' | 'petty'; stage: string; status: string; leadLimit: number | null;
   customFields?: Record<string, unknown>;
-}): Promise<{ leadId: string; serialNo: number } | { limitReached: true; limit: number }> {
+}): Promise<{ leadId: string; serialNo: number; referenceNo: string; jobNo: string } | { limitReached: true; limit: number }> {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -89,20 +91,25 @@ export async function insertJobWithLead(p: {
     );
     const leadId = lead.rows[0].id as string;
     const serialNo = await nextSerial(p.tenantId, p.track, client);
+    // AES's own numbers, assigned as the job starts (see lib/jobNumbers).
+    const at = new Date();
+    const series = jobNumberParts(p.track, at);
+    const referenceNo = formatReferenceNo(p.track, at, await nextSerial(p.tenantId, series.refSeries, client));
+    const jobNo = formatJobNo(p.track, at, await nextSerial(p.tenantId, series.noSeries, client));
     await client.query(
       `INSERT INTO lead_jobs
          (lead_id, tenant_id, track, serial_no, division, om_id, inquiry_source_id, stage, status,
-          company, customer_type, inspected_by, quotation_prepared_by, promoted_by, job_type, payment_responsible_by, comments)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
+          company, customer_type, inspected_by, quotation_prepared_by, promoted_by, job_type, payment_responsible_by, comments, reference_no, qa_no)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
       [leadId, p.tenantId, p.track, serialNo, p.input.division, p.input.omId,
        p.input.inquirySourceId, p.stage, p.status,
        p.input.company ?? null, p.input.customerType ?? null, p.input.inspectedBy ?? null,
        p.input.quotationPreparedBy ?? null, p.input.promotedBy ?? null,
        p.track === 'regular' ? (p.input.jobType ?? 'New Site') : null, p.input.paymentResponsibleBy ?? null,
-       p.input.comments ?? null],
+       p.input.comments ?? null, referenceNo, jobNo],
     );
     await client.query('COMMIT');
-    return { leadId, serialNo };
+    return { leadId, serialNo, referenceNo, jobNo };
   } catch (err) {
     await client.query('ROLLBACK');
     throw err;
@@ -212,4 +219,15 @@ export async function findActiveUserWithRole(userId: string, tenantId: string, r
 
 export async function setJobInactiveReason(leadId: string, tenantId: string, reason: string): Promise<void> {
   await query('UPDATE lead_jobs SET inactive_reason = $3 WHERE lead_id = $1 AND tenant_id = $2', [leadId, tenantId, reason]);
+}
+
+/** Continue a yearly job-number series from a number already used outside the system. Never goes backwards. */
+export async function raiseCounter(tenantId: string, series: string, lastNo: number): Promise<number> {
+  const r = await query(
+    `INSERT INTO job_counters (tenant_id, track, last_no) VALUES ($1, $2, $3)
+     ON CONFLICT (tenant_id, track) DO UPDATE SET last_no = GREATEST(job_counters.last_no, EXCLUDED.last_no)
+     RETURNING last_no`,
+    [tenantId, series, lastNo],
+  );
+  return r.rows[0].last_no as number;
 }

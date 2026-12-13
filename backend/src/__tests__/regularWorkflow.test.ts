@@ -74,7 +74,8 @@ describe('fieldsSetByAction', () => {
     expect(fieldsSetByAction('submit_bdc', i(), now)).toEqual({ bdc_submitted_at: now })
   })
   it('complete_costing stores the trimmed QA number', () => {
-    expect(fieldsSetByAction('complete_costing', i({ qaNo: '  QA-9 ' }), now)).toEqual({ qa_no: 'QA-9' })
+    // The job number is assigned when the job is created; costing never overwrites it.
+    expect(fieldsSetByAction('complete_costing', i({ qaNo: 'QA-9' }), now)).toEqual({})
   })
   it('send_quotation stores the sent date', () => {
     expect(fieldsSetByAction('send_quotation', i({ quotationSentAt: '2026-12-01' }), now))
@@ -176,9 +177,9 @@ describe('applyAction — add_price', () => {
     expect(ok(st('Client Follow-Up', 'Awaiting Confirmation'), 'add_price', inp('sales')).state.status)
       .toBe('Pending GM Approval')
   })
-  it('controller may revise while the rate is pending approval (stays with the GM)', () => {
-    expect(ok(st('Rate Approval', 'Pending GM Approval'), 'add_price', inp('controller')).state)
-      .toEqual({ stage: 'Rate Approval', status: 'Pending GM Approval', firstApproverId: null })
+  it('the rate cannot be edited while it awaits approval (the GM requests a revision instead)', () => {
+    err(st('Rate Approval', 'Pending GM Approval'), 'add_price', inp('controller'))
+    err(st('Rate Approval', 'Pending GM Approval'), 'add_price', inp('admin'))
   })
   it.each([['Awarded'], ['Lost'], ['Rejected'], ['Inquiry Received'], ['Site Survey']])('refused at %s', (stage) => {
     err(st(stage, 'x'), 'add_price', inp('controller'))
@@ -212,8 +213,8 @@ describe('applyAction — refusals', () => {
   it('submit_bdc needs a BDC attachment', () => {
     expect(err(st('Site Survey', 'Pending BDC'), 'submit_bdc', inp('sales'), facts({ hasBdcAttachment: false }))).toMatch(/BDC/)
   })
-  it('complete_costing needs QA number and a price', () => {
-    err(st('Costing', 'In Progress'), 'complete_costing', inp('controller'))
+  it('complete_costing needs a price, and no typed job number', () => {
+    ok(st('Costing', 'In Progress'), 'complete_costing', inp('controller'))
     err(st('Costing', 'In Progress'), 'complete_costing', inp('controller', { qaNo: 'Q' }), facts({ priceVersionCount: 0 }))
   })
   it('the approver role cannot approve a Regular rate', () => {

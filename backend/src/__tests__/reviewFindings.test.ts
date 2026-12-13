@@ -24,9 +24,4 @@ describe('bad job action input', () => {
     const r = run('Awarded', 'Awarded', 'enter_site_code', { siteCode: 'x'.repeat(101) })
     expect(r).toMatchObject({ ok: false })
   })
-
-  it('rejects a QA number longer than the column', () => {
-    const r = run('Costing', 'In Progress', 'complete_costing', { qaNo: 'x'.repeat(101) })
-    expect(r).toMatchObject({ ok: false })
-  })
 })

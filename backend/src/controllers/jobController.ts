@@ -5,6 +5,7 @@ import { validateNewJob, validateNewSpecialJob } from '../lib/jobInput';
 import { jobRef } from '../lib/jobRef';
 import { recordAudit, actorOf } from '../lib/audit';
 import { findCompanyById, findOrCreateCompany } from '../models/companyModel';
+import { formatJobNo, jobNumberParts } from '../lib/jobNumbers';
 import { findLeadById } from '../models/leadModel';
 import { createNotification } from '../models/notificationModel';
 import {
@@ -21,7 +22,7 @@ import { countAttachmentsByCategory } from '../models/attachmentModel';
 import { countVersions } from '../models/priceModel';
 import {
   countLeadsOutsideStages, findActiveOperationManagers, findActiveUserIdsByRole, findActiveUserWithRole,
-  Job, findJobByLeadId, insertJobWithLead, updateJobState,
+  Job, findJobByLeadId, insertJobWithLead, updateJobState, raiseCounter,
 } from '../models/jobModel';
 
 type Track = 'regular' | 'special' | 'petty';
@@ -57,6 +58,35 @@ export async function notifyTargets(job: Job, targets: NotifyTarget[], title: st
         link: `/?lead=${job.leadId}`,
       });
     }
+  }
+}
+
+/**
+ * POST /api/jobs/number-start: the last job number already used outside the system
+ * (AES's job sheets), so the numbers created here continue after it.
+ */
+export async function setJobNumberStart(req: Request, res: Response) {
+  try {
+    const { role, tenantId } = req.user!;
+    if (role !== 'admin') {
+      res.status(403).json({ error: 'Admin only' });
+      return;
+    }
+    const { series, lastNo } = (req.body ?? {}) as { series?: unknown; lastNo?: unknown };
+    if (series !== 'regular' && series !== 'special') {
+      res.status(400).json({ error: 'series must be regular or special' });
+      return;
+    }
+    if (typeof lastNo !== 'number' || !Number.isInteger(lastNo) || lastNo < 0 || lastNo > 999999) {
+      res.status(400).json({ error: 'lastNo must be a whole number from 0 to 999999' });
+      return;
+    }
+    const at = new Date();
+    const saved = await raiseCounter(tenantId, jobNumberParts(series, at).noSeries, lastNo);
+    res.json({ lastNo: saved, next: formatJobNo(series, at, saved + 1) });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Server error' });
   }
 }
 
@@ -268,7 +298,7 @@ async function createJob(req: Request, res: Response, track: Track) {
 
     void recordAudit({
       ...actorOf(req), entityType: 'lead', entityId: result.leadId, action: 'create',
-      field: 'job', newValue: `${intake.label} job ${jobRef(track, result.serialNo)}`,
+      field: 'job', newValue: `${intake.label} job ${jobRef(track, result.serialNo)} (${result.referenceNo}, ${result.jobNo})`,
     });
     const newTitle = `New ${intake.label} inquiry ${jobRef(track, result.serialNo)}`;
     if (track === 'special') {

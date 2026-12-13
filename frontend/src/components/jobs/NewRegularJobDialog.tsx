@@ -78,13 +78,13 @@ export function NewRegularJobDialog({ open, onClose, onCreated, track = 'regular
         const v = (customVals[d.id] ?? '').trim()
         if (v) extra[d.id] = d.type === 'number' ? Number(v) : v
       }
-      const { leadId, serialNo } = special
+      const { leadId, serialNo, referenceNo, jobNo } = special
         ? await createSpecialJob({ ...form, ...extras, extra }, track === 'petty' ? 'petty' : 'special')
         : await createRegularJob({
             ...form, ...(shown('jobType') ? { jobType } : {}),
             customerType: extras.customerType, promotedBy: extras.promotedBy, comments: extras.comments, extra,
           })
-      toast.success(`${trackLabel} inquiry ${track === 'petty' ? 'P' : special ? 'S' : 'R'}-${serialNo} logged`)
+      toast.success(`${trackLabel} inquiry logged: ${referenceNo}, job no. ${jobNo}`)
       onCreated(leadId, serialNo)
       onClose()
     } catch (err) {

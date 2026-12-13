@@ -53,6 +53,7 @@ export interface Lead {
   jobTrack?: string | null
   jobSerialNo?: number | null
   jobQaNo?: string | null
+  jobReferenceNo?: string | null
   jobDivision?: string | null
   jobOmId?: string | null
   jobInquirySourceId?: string | null
