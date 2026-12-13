@@ -3,7 +3,7 @@ import { apiFetch } from '@/config/api'
 export type JobAction =
   | 'reject' | 'schedule_site_visit' | 'submit_bdc' | 'start_costing' | 'complete_costing'
   | 'approve' | 'request_revision' | 'send_quotation' | 'award' | 'lose' | 'add_price'
-  | 'enter_site_code' | 'sign_agreement' | 'record_invoice' | 'complete_job' | 'submit_assessment'
+  | 'enter_site_code' | 'sign_agreement' | 'record_invoice' | 'complete_job' | 'submit_assessment' | 'skip_quotation'
 
 const REF_PREFIX: Record<string, string> = { regular: 'R', special: 'S', petty: 'P' }
 /** Human-readable job reference; each track has its own serial series. */
@@ -27,6 +27,7 @@ export const JOB_ACTION_LABELS: Record<JobAction, string> = {
   record_invoice:      'Record first-month invoice',
   complete_job:        'Mark job completed',
   submit_assessment:   'Submit assessment',
+  skip_quotation:      'Not sending quotation',
 }
 
 export const DIVISIONS = ['Janitorial', 'Pest Control', 'Tea Service', 'Special Jobs'] as const
@@ -74,6 +75,8 @@ export interface SpecialJobExtras {
 }
 
 export interface JobDetail extends SpecialJobExtras {
+  omName?:             string | null
+  inquirySourceName?:  string | null
   referenceNo?:    string | null
   leadId:          string
   track:           string

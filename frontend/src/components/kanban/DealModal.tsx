@@ -439,7 +439,7 @@ export function DealModal({
     <Dialog open={open} onOpenChange={onClose}>
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Edit Deal</DialogTitle>
+          <DialogTitle>Edit Job</DialogTitle>
         </DialogHeader>
 
         {/* Tab bar — only when editing an existing lead */}

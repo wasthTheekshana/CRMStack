@@ -52,7 +52,7 @@ export const PEST_STAGES = [
 export type JobState = { stage: string; status: string; firstApproverId: string | null }
 
 export type JobAction =
-  | 'reject' | 'schedule_site_visit' | 'submit_bdc' | 'start_costing' | 'complete_costing'
+  | 'reject' | 'schedule_site_visit' | 'submit_bdc' | 'skip_quotation' | 'start_costing' | 'complete_costing'
   | 'approve' | 'request_revision' | 'send_quotation' | 'award' | 'lose' | 'add_price'
   | 'enter_site_code' | 'sign_agreement' | 'record_invoice' | 'complete_job' | 'submit_assessment'
 
@@ -187,8 +187,16 @@ interface TrackSpec {
  * Special and Pest Control share one shape: a Controller costs the job, management enters the rate,
  * sales quote and confirm, the job is executed. No site code, no legal agreement.
  */
+/** A priced job whose quotation is deliberately not sent is closed with a reason (AES job sheets: "not sending"). */
+const skipQuotation = (stage: string): Rule => ({
+  action: 'skip_quotation', from: [{ stage }], roles: ['sales', 'admin'],
+  check: needReason('A reason for not sending the quotation'),
+  to: () => to('Rejected', 'Rejected'), notify: [],
+})
+
 function trackRules(t: TrackSpec): Rule[] {
   return [
+    skipQuotation(t.quote),
     {
       action: 'reject', from: t.rejectFrom.map((stage) => ({ stage })), roles: ['sales', 'admin'],
       check: needReason('A rejection reason'),
@@ -308,6 +316,7 @@ const RULES: Rule[] = [
     action: 'award', from: [{ stage: 'Client Follow-Up' }], roles: ['sales', 'admin'],
     to: () => to('Awarded', AWARDED), notify: ['controller', 'legal'],
   },
+  skipQuotation('Quotation Dispatch'),
   {
     action: 'lose', from: [{ stage: 'Client Follow-Up' }], roles: ['sales', 'admin'],
     check: needReason('A loss reason'),
@@ -463,6 +472,7 @@ export function fieldsSetByAction(
       }
       return { quotation_sent_at: input.quotationSentAt!.trim() }
     case 'reject':         return { reject_reason: input.reason!.trim() }
+    case 'skip_quotation': return { reject_reason: `Quotation not sent: ${input.reason!.trim()}` }
     case 'lose':           return { loss_reason: input.reason!.trim(), decided_at: now }
     case 'award':          return { decided_at: now }
     default:               return {}
@@ -470,7 +480,7 @@ export function fieldsSetByAction(
 }
 
 export const ACTIONS: readonly JobAction[] = [
-  'reject', 'schedule_site_visit', 'submit_bdc', 'start_costing', 'complete_costing',
+  'reject', 'skip_quotation', 'schedule_site_visit', 'submit_bdc', 'start_costing', 'complete_costing',
   'approve', 'request_revision', 'send_quotation', 'award', 'lose', 'add_price',
   'enter_site_code', 'sign_agreement', 'record_invoice', 'complete_job', 'submit_assessment',
 ]

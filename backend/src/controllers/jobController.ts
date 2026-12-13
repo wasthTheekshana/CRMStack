@@ -20,6 +20,7 @@ import { sourcesFor, DEFAULT_LOOKUP_LISTS } from '../lib/lookupLists';
 import { canChangeRate } from '../lib/pricing';
 import { countAttachmentsByCategory } from '../models/attachmentModel';
 import { countVersions } from '../models/priceModel';
+import { findOmNames } from '../models/jobReportModel';
 import {
   countLeadsOutsideStages, findActiveOperationManagers, findActiveUserIdsByRole, findActiveUserWithRole,
   Job, findJobByLeadId, insertJobWithLead, updateJobState, raiseCounter,
@@ -335,6 +336,9 @@ export async function getJob(req: Request, res: Response) {
     const { role, userId } = req.user!;
     const state = { stage: job.stage, status: job.status, firstApproverId: job.firstApproverId };
     const cfg = await findConfigByTenantId(tenantId);
+    const omName = (await findOmNames(tenantId, [job.omId]))[0]?.displayName ?? null;
+    const inquirySourceName = sourcesFor(cfg?.lookupLists ?? DEFAULT_LOOKUP_LISTS, job.track as FormTrack)
+      .find((s) => s.id === job.inquirySourceId)?.name ?? null;
     const rateEditorId = cfg?.jobSettings.rateEditorId ?? null;
     const priceVisible = canViewPrice(role, job.stage, job.track);
     res.json({
@@ -345,6 +349,8 @@ export async function getJob(req: Request, res: Response) {
       allowedActions: allowedActionsFor(state, role, userId, job.firstMonthInvoiced !== null)
         .filter((a) => a !== 'add_price' || canChangeRate({ role, userId, track: job.track, rateEditorId })),
       priceVisible,
+      omName,
+      inquirySourceName,
       // Legacy Advance Cheque values are money: shown only where the price is (no longer collected).
       advanceChequeAmount: priceVisible ? job.advanceChequeAmount : null,
       formFields: ((cfg?.jobForms ?? DEFAULT_JOB_FORMS)[job.track as FormTrack]?.extra ?? []).map((f) => ({

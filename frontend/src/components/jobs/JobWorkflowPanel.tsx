@@ -21,6 +21,7 @@ interface Props {
 type InputKind = 'note' | 'reason' | 'date' | 'siteCode' | 'agreementDate' | 'yesno'
 const INPUT_FOR: Partial<Record<JobAction, { kind: InputKind; label: string }>> = {
   reject:           { kind: 'reason', label: 'Reason for rejecting (required)' },
+  skip_quotation:   { kind: 'reason', label: 'Why is the quotation not being sent? (required)' },
   request_revision: { kind: 'reason', label: 'What needs revising? (required)' },
   lose:             { kind: 'reason', label: 'Reason the job was lost (required)' },
   send_quotation:   { kind: 'date',   label: 'Quotation sent date (required)' },
@@ -128,6 +129,8 @@ export function JobWorkflowPanel({ leadId, onChanged }: Props) {
       </div>
 
       <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
+        {job.inquirySourceName && (<><dt className="text-muted-foreground">Inquiry source</dt><dd>{job.inquirySourceName}</dd></>)}
+        {job.omName && (<><dt className="text-muted-foreground">Operation Manager</dt><dd>{job.omName}</dd></>)}
         {job.referenceNo && (<><dt className="text-muted-foreground">Reference no.</dt><dd>{job.referenceNo}</dd></>)}
         {job.qaNo && (<><dt className="text-muted-foreground">Job no.</dt><dd>{job.qaNo}</dd></>)}
         {job.quotationSentAt && (<><dt className="text-muted-foreground">Quotation sent</dt><dd>{String(job.quotationSentAt).slice(0, 10)}</dd></>)}
@@ -161,7 +164,7 @@ export function JobWorkflowPanel({ leadId, onChanged }: Props) {
             {buttons.map((a) => (
               <Button
                 key={a} size="sm" disabled={busy}
-                variant={a === 'reject' || a === 'lose' || a === 'request_revision' ? 'outline' : 'default'}
+                variant={a === 'reject' || a === 'lose' || a === 'request_revision' || a === 'skip_quotation' ? 'outline' : 'default'}
                 onClick={() => choose(a)}
               >
                 {JOB_ACTION_LABELS[a]}

@@ -186,3 +186,26 @@ describe('Board stage config', () => {
     expect(cfg.slice(-2).map((s) => s.name)).toEqual(['Lost', 'Rejected'])
   })
 })
+
+describe('quotation not sent', () => {
+  const stages = [['Quotation Dispatch', 'Ready to Send'], ['Special Quotation', 'Ready to Send'], ['Pest Quotation', 'Ready to Send']] as const
+  it('sales or admin close a priced job without sending the quotation, on every track, with a reason', () => {
+    for (const [stage, status] of stages) {
+      for (const role of ['sales', 'admin'] as const) {
+        expect(allowedActionsFor(st(stage, status), role, 'u1')).toContain('skip_quotation')
+        const r = ok(st(stage, status), 'skip_quotation', inp(role, { reason: 'Corporate rate only' }))
+        expect(r.state).toEqual(st('Rejected', 'Rejected'))
+      }
+      err(st(stage, status), 'skip_quotation', inp('sales'))
+      err(st(stage, status), 'skip_quotation', inp('controller', { reason: 'x' }))
+    }
+  })
+  it('is not offered once the quotation has gone out, or before the rate is approved', () => {
+    err(st('Client Follow-Up', 'Awaiting Confirmation'), 'skip_quotation', inp('sales', { reason: 'x' }))
+    err(st('Rate Approval', 'Pending GM Approval'), 'skip_quotation', inp('sales', { reason: 'x' }))
+  })
+  it('records why, so it reads differently from a rejected inquiry', () => {
+    expect(fieldsSetByAction('skip_quotation', inp('sales', { reason: ' Price too low ' }), new Date()))
+      .toEqual({ reject_reason: 'Quotation not sent: Price too low' })
+  })
+})

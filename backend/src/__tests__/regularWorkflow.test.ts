@@ -1,8 +1,8 @@
 import { REGULAR_STAGES, regularStageConfig, lockedFieldChange, allowedActionsFor, applyAction, fieldsSetByAction, agreementExpiry, isValidIsoDate, JobState, ActionFacts, ActionInput, JobAction } from '../lib/regularWorkflow'
 
 describe('allowedActionsFor', () => {
-  it('sales at Quotation Dispatch may only send the quotation', () => {
-    expect(allowedActionsFor(st('Quotation Dispatch', 'Ready to Send'), 'sales', 'u1')).toEqual(['send_quotation', 'add_price'])
+  it('sales at Quotation Dispatch may send the quotation, revise it, or close without sending', () => {
+    expect([...allowedActionsFor(st('Quotation Dispatch', 'Ready to Send'), 'sales', 'u1')].sort()).toEqual(['add_price', 'send_quotation', 'skip_quotation'])
   })
   it('om at Site Survey may only schedule the visit', () => {
     expect(allowedActionsFor(st('Site Survey', 'Pending BDC'), 'om', 'u1')).toEqual(['schedule_site_visit'])
