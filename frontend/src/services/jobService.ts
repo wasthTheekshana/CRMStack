@@ -99,6 +99,8 @@ export interface JobDetail extends SpecialJobExtras {
   agreementExpiresAt: string | null
   firstMonthInvoiced: boolean | null
   allowedActions:  JobAction[]
+  /** Stages this user may set directly (jobs loaded from the sheets start "On Hold"). */
+  settableStages?: string[]
   priceVisible:    boolean
   formFields?:     { id: string; label: string; type: string; value: string | number | null }[]
 }
@@ -128,6 +130,12 @@ export const createSpecialJob = (input: NewRegularJobInput & SpecialJobExtras, t
   apiFetch<{ leadId: string; serialNo: number; ref: string; referenceNo: string; jobNo: string }>(`/api/jobs/${track}`, {
     method: 'POST',
     body:   JSON.stringify(input),
+  })
+
+export const setJobStage = (leadId: string, stage: string) =>
+  apiFetch<{ stage: string; status: string }>(`/api/jobs/${leadId}/stage`, {
+    method: 'POST',
+    body:   JSON.stringify({ stage }),
   })
 
 /** Continue a yearly job-number series after the last number used in AES's own sheets. */

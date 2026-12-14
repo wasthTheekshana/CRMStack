@@ -380,6 +380,7 @@ export function lockedFieldChange(
 }
 
 const STAGE_STYLE: Record<string, { color: string; probability: number }> = {
+  'On Hold':            { color: '#64748B', probability: 0 },
   'Inquiry Received':   { color: '#F97316', probability: 10 },
   'Site Survey':        { color: '#3B82F6', probability: 20 },
   'Costing':            { color: '#6366F1', probability: 30 },
@@ -432,6 +433,8 @@ export function allStageConfig() {
   const specialActive = SPECIAL_STAGES.filter((n) => n !== 'Lost' && n !== 'Rejected' && n !== 'Completed')
   const pestActive = PEST_STAGES.filter((n) => n !== 'Lost' && n !== 'Rejected' && n !== 'Completed')
   const entries: { id: string; name: string; track: StageTrack }[] = [
+    // Jobs loaded from AES's sheets start here (see lib/stageSetup).
+    { id: 'hold', name: 'On Hold', track: 'all' },
     ...regularActive.map((name, i) => ({ id: `reg_${i}`, name, track: 'regular' as const })),
     ...specialActive.map((name, i) => ({ id: `spc_${i}`, name, track: 'special' as const })),
     ...pestActive.map((name, i) => ({ id: `pst_${i}`, name, track: 'petty' as const })),

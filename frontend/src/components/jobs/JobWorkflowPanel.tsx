@@ -9,7 +9,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { PricePanel } from '@/components/jobs/PricePanel'
 import { OperationManagerField } from '@/components/jobs/OperationManagerField'
 import {
-  fetchJob, runJobAction, jobRef, JOB_ACTION_LABELS,
+  fetchJob, runJobAction, setJobStage, jobRef, JOB_ACTION_LABELS,
   type ActionPayload, type JobAction, type JobDetail,
 } from '@/services/jobService'
 
@@ -75,6 +75,22 @@ export function JobWorkflowPanel({ leadId, onChanged }: Props) {
       onChanged?.()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Action failed')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const moveTo = async (stage: string) => {
+    if (!window.confirm(`Set this job to "${stage}"?`)) return
+    setBusy(true)
+    setError(null)
+    try {
+      await setJobStage(leadId, stage)
+      toast.success(`Job set to ${stage}`)
+      await load()
+      onChanged?.()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not set the stage')
     } finally {
       setBusy(false)
     }
@@ -161,6 +177,17 @@ export function JobWorkflowPanel({ leadId, onChanged }: Props) {
         {job.lossReason && (<><dt className="text-muted-foreground">Lost because</dt><dd>{job.lossReason}</dd></>)}
       </dl>
 
+      {!!job.settableStages?.length && (
+        <div className="space-y-1.5 rounded-md border p-3">
+          <Label htmlFor="job-set-stage">{job.stage === 'On Hold' ? 'Where is this job now?' : 'Correct the stage'}</Label>
+          <select id="job-set-stage" value="" disabled={busy} onChange={(e) => void moveTo(e.target.value)}
+            className="h-9 w-full rounded-md border bg-background px-3 text-sm">
+            <option value="">Set current stage…</option>
+            {job.settableStages.map((s) => <option key={s} value={s}>{s}</option>)}
+          </select>
+        </div>
+      )}
+
       {buttons.length > 0 ? (
         <div className="space-y-2">
           <div className="flex flex-wrap gap-2">
@@ -178,7 +205,7 @@ export function JobWorkflowPanel({ leadId, onChanged }: Props) {
             <p className="text-xs text-muted-foreground">Upload the BDC in the Attachments tab before submitting.</p>
           )}
         </div>
-      ) : (
+      ) : job.settableStages?.length ? null : (
         <p className="text-sm text-muted-foreground">Nothing for you to do on this job right now.</p>
       )}
 

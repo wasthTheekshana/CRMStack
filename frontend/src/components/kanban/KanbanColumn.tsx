@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useDroppable } from '@dnd-kit/core'
 import {
   SortableContext,
@@ -20,10 +21,16 @@ interface KanbanColumnProps {
   expiryMap: ExpiryMap
 }
 
+const CARDS_PER_PAGE = 50
+
 export function KanbanColumn({ stage, leads, onLeadClick, onLeadUpdated, expiryMap }: KanbanColumnProps) {
   const { setNodeRef, isOver } = useDroppable({
     id: stage.name,
   })
+
+  // A column can hold thousands of jobs; drawing them all freezes the browser.
+  const [limit, setLimit] = useState(CARDS_PER_PAGE)
+  const shown = leads.slice(0, limit)
 
   const totalRevenue = leads.reduce((sum, l) => sum + l.estimatedRevenue, 0)
 
@@ -62,10 +69,10 @@ export function KanbanColumn({ stage, leads, onLeadClick, onLeadUpdated, expiryM
         )}
       >
         <SortableContext
-          items={leads.map((l) => l.id)}
+          items={shown.map((l) => l.id)}
           strategy={verticalListSortingStrategy}
         >
-          {leads.map((lead) => (
+          {shown.map((lead) => (
             <KanbanCard
               key={lead.id}
               lead={lead}
@@ -75,6 +82,16 @@ export function KanbanColumn({ stage, leads, onLeadClick, onLeadUpdated, expiryM
             />
           ))}
         </SortableContext>
+
+        {leads.length > shown.length && (
+          <button
+            type="button"
+            className="w-full rounded-md border bg-background py-2 text-xs font-medium hover:bg-muted"
+            onClick={() => setLimit((n) => n + CARDS_PER_PAGE)}
+          >
+            Show more ({leads.length - shown.length} more)
+          </button>
+        )}
 
         {leads.length === 0 && (
           <div className="flex items-center justify-center h-20 md:h-24 text-xs md:text-sm text-muted-foreground">

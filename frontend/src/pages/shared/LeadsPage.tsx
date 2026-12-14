@@ -65,11 +65,15 @@ import { useTenantStore } from '@/store/tenantStore'
 
 type TimelineFilter = 'all' | RelativePeriod
 
+const CARDS_PER_PAGE = 60
+
 export function LeadsPage() {
   // The header search box opens this page with ?q=, so the term it was given is already applied.
   const [urlParams, setUrlParams] = useSearchParams()
   const urlSearch = urlParams.get('q') ?? ''
   const [searchTerm, setSearchTerm] = useState(urlSearch)
+  // Thousands of cards at once would freeze the browser; more are drawn on request.
+  const [cardLimit, setCardLimit] = useState(CARDS_PER_PAGE)
   useEffect(() => { setSearchTerm(urlSearch) }, [urlSearch])
   const [stageFilters, setStageFilters] = useState<string[]>([]) // empty = all stages
   const [solutionFilter, setSolutionFilter] = useState<string>('all')
@@ -783,7 +787,7 @@ export function LeadsPage() {
 
       {/* Leads Grid - responsive columns */}
       <div className="grid gap-3 md:gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
-        {filteredLeads.map((lead) => {
+        {filteredLeads.slice(0, cardLimit).map((lead) => {
           const risk = getRiskLevel(lead.probability)
           const expiryData = expiryMap[lead.id]
           return (
@@ -881,6 +885,14 @@ export function LeadsPage() {
           )
         })}
       </div>
+
+      {filteredLeads.length > cardLimit && (
+        <div className="flex justify-center">
+          <Button variant="outline" onClick={() => setCardLimit((n) => n + CARDS_PER_PAGE)}>
+            Show more ({filteredLeads.length - cardLimit} more)
+          </Button>
+        </div>
+      )}
 
       {filteredLeads.length === 0 && (
         <div className="text-center py-12">

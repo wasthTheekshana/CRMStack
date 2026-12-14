@@ -5,6 +5,7 @@ import { validateNewJob, validateNewSpecialJob } from '../lib/jobInput';
 import { jobRef } from '../lib/jobRef';
 import { recordAudit, actorOf } from '../lib/audit';
 import { findCompanyById, findOrCreateCompany } from '../models/companyModel';
+import { settableStages, stageStatus } from '../lib/stageSetup';
 import { formatJobNo, jobNumberParts } from '../lib/jobNumbers';
 import { omChangeError } from '../lib/omChange';
 import { findLeadById } from '../models/leadModel';
@@ -388,6 +389,7 @@ export async function getJob(req: Request, res: Response) {
       allowedActions: allowedActionsFor(state, role, userId, job.firstMonthInvoiced !== null)
         .filter((a) => a !== 'add_price' || canChangeRate({ role, userId, track: job.track, rateEditorId })),
       priceVisible,
+      settableStages: settableStages(job.track, job.stage, role),
       omName,
       inquirySourceName,
       // Legacy Advance Cheque values are money: shown only where the price is (no longer collected).
@@ -396,6 +398,37 @@ export async function getJob(req: Request, res: Response) {
         id: f.id, label: f.label, type: f.type, value: ((lead?.customFields ?? {}) as Record<string, unknown>)[`jf_${f.id}`] ?? null,
       })),
     });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Server error' });
+  }
+}
+
+/** POST /api/jobs/:leadId/stage — say where a job loaded from the sheets really is (see lib/stageSetup). */
+export async function setJobStage(req: Request, res: Response) {
+  try {
+    const { role, tenantId } = req.user!;
+    const { stage } = (req.body ?? {}) as { stage?: unknown };
+    const job = await findJobByLeadId(req.params.leadId, tenantId);
+    if (!job || !jobVisibleTo(req, job)) {
+      res.status(404).json({ error: 'Job not found' });
+      return;
+    }
+    if (typeof stage !== 'string' || !settableStages(job.track, job.stage, role).includes(stage)) {
+      res.status(400).json({ error: 'You cannot set this job to that stage' });
+      return;
+    }
+    const before = { stage: job.stage, status: job.status, firstApproverId: job.firstApproverId };
+    const state = { stage, status: stageStatus(stage)!, firstApproverId: null };
+    // The "rate not entered" alert counts from the moment the rate reached an approver.
+    const extra: Record<string, unknown> = /Rate Approval$/.test(stage) ? { approval_requested_at: new Date() } : {};
+    if (!(await updateJobState(job.leadId, tenantId, before, state, extra))) {
+      res.status(409).json({ error: 'This job was just updated by someone else. Reload and try again.' });
+      return;
+    }
+    void recordAudit([{ ...actorOf(req), entityType: 'lead', entityId: job.leadId, action: 'status_change',
+      field: 'stage', oldValue: before.stage, newValue: stage, reason: null }]);
+    res.json({ stage: state.stage, status: state.status });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Server error' });
