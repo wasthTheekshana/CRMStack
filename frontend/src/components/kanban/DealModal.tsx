@@ -34,7 +34,7 @@ import {
   useCoreFieldVisibility,
 } from '@/store/tenantStore'
 import type { FieldConfig, FieldGroup } from '@/store/tenantStore'
-import { useIsAdmin } from '@/store/authStore'
+import { useAuthStore, useIsAdmin } from '@/store/authStore'
 import { ReassignOwnerSelect } from '@/components/leads/ReassignOwnerSelect'
 import { LeadExpiryPanel } from '@/components/leads/LeadExpiryPanel'
 import { getLeadCreatedAt } from '@/lib/utils/leadAge'
@@ -44,6 +44,7 @@ import { JobWorkflowPanel } from '@/components/jobs/JobWorkflowPanel'
 
 import { cn } from '@/lib/utils/cn'
 import { fieldsForJob } from '@/lib/jobDisplay'
+import { canEditLead } from '@/lib/leadAccess'
 
 const dealSchema = z.object({
   companyName: z.string().min(1, 'Company name is required'),
@@ -203,6 +204,7 @@ export function DealModal({
   const solutions        = useSolutions()
   const getDefaultProb   = useDefaultProbability()
   const isAdmin          = useIsAdmin()
+  const userProfile      = useAuthStore((state) => state.userProfile)
   const tenantFields     = useCustomFields()
   const fieldGroups      = useFieldGroups()
   const coreFieldVis     = useCoreFieldVisibility()
@@ -442,6 +444,10 @@ export function DealModal({
 
   if (!lead) return null
 
+  // Others who can see the lead (e.g. a job's Operation Manager) get the Details tab read-only.
+  const canEdit = canEditLead(lead, userProfile)
+  const locked = isLoading || !canEdit
+
   return (
     <Dialog open={open} onOpenChange={onClose}>
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
@@ -506,13 +512,19 @@ export function DealModal({
             </div>
           )}
 
+          {!canEdit && (
+            <p className="p-3 rounded-lg border bg-muted/50 text-sm text-muted-foreground">
+              Read only. Only {ownerState?.ownerEmail ?? lead.ownerEmail} (the owner) or an admin can change these details.
+            </p>
+          )}
+
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label htmlFor="companyName">Company Name *</Label>
               <Input
                 id="companyName"
                 {...register('companyName')}
-                disabled={isLoading}
+                disabled={locked}
               />
               {errors.companyName && (
                 <p className="text-xs text-red-500">{errors.companyName.message}</p>
@@ -524,7 +536,7 @@ export function DealModal({
                 <>
                   {/* A job's "solution" is the free-text scope typed when it was logged. */}
                   <Label htmlFor="solution">Service / scope *</Label>
-                  <Input id="solution" {...register('solution')} disabled={isLoading} />
+                  <Input id="solution" {...register('solution')} disabled={locked} />
                 </>
               ) : (
                 <>
@@ -532,7 +544,7 @@ export function DealModal({
                   <Select
                     value={watch('solution')}
                     onValueChange={(value) => setValue('solution', value)}
-                    disabled={isLoading}
+                    disabled={locked}
                   >
                     <SelectTrigger>
                       <SelectValue placeholder="Select solution" />
@@ -554,16 +566,18 @@ export function DealModal({
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <Label className="text-base">Contacts</Label>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={addContact}
-                disabled={isLoading}
-              >
-                <UserPlus className="h-4 w-4 mr-1" />
-                Add
-              </Button>
+              {canEdit && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={addContact}
+                  disabled={locked}
+                >
+                  <UserPlus className="h-4 w-4 mr-1" />
+                  Add
+                </Button>
+              )}
             </div>
 
             <div className="space-y-2">
@@ -583,52 +597,52 @@ export function DealModal({
                         value={contact.name}
                         onChange={(e) => updateContact(contact.id, 'name', e.target.value)}
                         placeholder="Name"
-                        disabled={isLoading}
+                        disabled={locked}
                         className="h-8 text-sm"
                       />
                       <Input
                         value={contact.phone}
                         onChange={(e) => updateContact(contact.id, 'phone', e.target.value)}
                         placeholder="Phone"
-                        disabled={isLoading}
+                        disabled={locked}
                         className="h-8 text-sm"
                       />
                       <Input
                         value={contact.email || ''}
                         onChange={(e) => updateContact(contact.id, 'email', e.target.value)}
                         placeholder="Email"
-                        disabled={isLoading}
+                        disabled={locked}
                         className="h-8 text-sm"
                       />
                       <Input
                         value={contact.designation || ''}
                         onChange={(e) => updateContact(contact.id, 'designation', e.target.value)}
                         placeholder="Designation"
-                        disabled={isLoading}
+                        disabled={locked}
                         className="h-8 text-sm"
                       />
                     </div>
                     <div className="flex items-center justify-end gap-1 mt-2">
-                      {!contact.isPrimary && (
+                      {canEdit && !contact.isPrimary && (
                         <Button
                           type="button"
                           variant="ghost"
                           size="sm"
                           onClick={() => updateContact(contact.id, 'isPrimary', true)}
-                          disabled={isLoading}
+                          disabled={locked}
                           className="h-6 text-xs px-2"
                         >
                           <Star className="h-3 w-3 mr-1" />
                           Primary
                         </Button>
                       )}
-                      {contacts.length > 1 && (
+                      {canEdit && contacts.length > 1 && (
                         <Button
                           type="button"
                           variant="ghost"
                           size="sm"
                           onClick={() => removeContact(contact.id)}
-                          disabled={isLoading}
+                          disabled={locked}
                           className="h-6 text-xs px-2 text-destructive"
                         >
                           <Trash2 className="h-3 w-3" />
@@ -651,7 +665,7 @@ export function DealModal({
                   setValue('probability', getDefaultProb(value as SalesStage))
                   setValidationError(null)
                 }}
-                disabled={isLoading || isJob}
+                disabled={locked || isJob}
               >
                 <SelectTrigger>
                   <SelectValue placeholder="Select stage" />
@@ -679,7 +693,7 @@ export function DealModal({
                 id="estimatedRevenue"
                 type="number"
                 {...register('estimatedRevenue')}
-                disabled={isLoading || isJob}
+                disabled={locked || isJob}
                 className={cn(
                   salesStage === 'Proposal Sent' && (!estimatedRevenue || estimatedRevenue <= 0) && 'border-red-500'
                 )}
@@ -702,7 +716,7 @@ export function DealModal({
                   onValueChange={([value]) => setValue('probability', value)}
                   max={100}
                   step={5}
-                  disabled={isLoading}
+                  disabled={locked}
                 />
               </div>
             )}
@@ -748,7 +762,7 @@ export function DealModal({
                     fields={fields}
                     customFieldValues={customFieldValues}
                     setCustomFieldValues={setCustomFieldValues}
-                    isLoading={isLoading}
+                    isLoading={locked}
                   />
                 )
               })}
@@ -757,7 +771,7 @@ export function DealModal({
 
           <DialogFooter className="flex justify-between">
             <div>
-              {onDelete && (!isJob || isAdmin) && (
+              {canEdit && onDelete && (!isJob || isAdmin) && (
                 <Button
                   type="button"
                   variant="destructive"
@@ -780,16 +794,18 @@ export function DealModal({
                 onClick={onClose}
                 disabled={isLoading}
               >
-                Cancel
+                {canEdit ? 'Cancel' : 'Close'}
               </Button>
-              <Button type="submit" disabled={isLoading}>
-                {isLoading ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Save className="h-4 w-4" />
-                )}
-                <span className="ml-2">Save Changes</span>
-              </Button>
+              {canEdit && (
+                <Button type="submit" disabled={locked}>
+                  {isLoading ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Save className="h-4 w-4" />
+                  )}
+                  <span className="ml-2">Save Changes</span>
+                </Button>
+              )}
             </div>
           </DialogFooter>
         </form>
