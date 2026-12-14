@@ -1,7 +1,8 @@
 import { useEffect } from 'react'
-import { Routes, Route, Navigate } from 'react-router-dom'
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { Toaster } from 'sonner'
 import { useAuthStore } from '@/store/authStore'
+import { jobLinkTarget } from '@/lib/jobDisplay'
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute'
 import { SAAuthGuard } from '@/components/auth/SAAuthGuard'
 import { RoleGuard } from '@/components/auth/RoleGuard'
@@ -38,6 +39,9 @@ import { SAUsersPage } from '@/pages/superadmin/SAUsersPage'
 
 function RoleBasedDashboard() {
   const { userProfile } = useAuthStore()
+  const jobLink = jobLinkTarget(useLocation().search)
+
+  if (jobLink) return <Navigate to={jobLink} replace />
 
   return (
     userProfile?.role === 'admin' ? <AdminDashboard /> : <SalesDashboard />

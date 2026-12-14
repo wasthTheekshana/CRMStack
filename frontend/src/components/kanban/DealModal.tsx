@@ -43,6 +43,7 @@ import { AttachmentsPanel } from '@/components/leads/AttachmentsPanel'
 import { JobWorkflowPanel } from '@/components/jobs/JobWorkflowPanel'
 
 import { cn } from '@/lib/utils/cn'
+import { fieldsForJob } from '@/lib/jobDisplay'
 
 const dealSchema = z.object({
   companyName: z.string().min(1, 'Company name is required'),
@@ -202,7 +203,7 @@ export function DealModal({
   const solutions        = useSolutions()
   const getDefaultProb   = useDefaultProbability()
   const isAdmin          = useIsAdmin()
-  const customFields     = useCustomFields()
+  const tenantFields     = useCustomFields()
   const fieldGroups      = useFieldGroups()
   const coreFieldVis     = useCoreFieldVisibility()
 
@@ -213,6 +214,12 @@ export function DealModal({
   const [validationError, setValidationError] = useState<string | null>(null)
   const [ownerState, setOwnerState] = useState<{ ownerId: string; ownerEmail: string } | null>(null)
   const [customFieldValues, setCustomFieldValues] = useState<Record<string, string>>({})
+
+  // Jobs leave out the document scanning fields; their saved values are kept untouched.
+  const customFields = useMemo(
+    () => (lead?.jobStage ? fieldsForJob(tenantFields) : tenantFields),
+    [tenantFields, lead?.jobStage],
+  )
 
   // Reset tab when modal opens a different lead
   useEffect(() => {
@@ -235,13 +242,13 @@ export function DealModal({
   useEffect(() => {
     if (lead) {
       const vals: Record<string, string> = {}
-      for (const cf of customFields) {
+      for (const cf of tenantFields) {
         const saved = lead.customFields?.[cf.id]
         vals[cf.id] = saved != null ? String(saved) : ''
       }
       setCustomFieldValues(vals)
     }
-  }, [lead, customFields])
+  }, [lead, tenantFields])
 
   // Initialize contacts when lead changes
   useEffect(() => {
@@ -513,23 +520,33 @@ export function DealModal({
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="solution">Solution *</Label>
-              <Select
-                value={watch('solution')}
-                onValueChange={(value) => setValue('solution', value)}
-                disabled={isLoading}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Select solution" />
-                </SelectTrigger>
-                <SelectContent>
-                  {solutions.map((s) => (
-                    <SelectItem key={s.id} value={s.name}>
-                      {s.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              {isJob ? (
+                <>
+                  {/* A job's "solution" is the free-text scope typed when it was logged. */}
+                  <Label htmlFor="solution">Service / scope *</Label>
+                  <Input id="solution" {...register('solution')} disabled={isLoading} />
+                </>
+              ) : (
+                <>
+                  <Label htmlFor="solution">Solution *</Label>
+                  <Select
+                    value={watch('solution')}
+                    onValueChange={(value) => setValue('solution', value)}
+                    disabled={isLoading}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select solution" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {solutions.map((s) => (
+                        <SelectItem key={s.id} value={s.name}>
+                          {s.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </>
+              )}
             </div>
           </div>
 
@@ -713,7 +730,7 @@ export function DealModal({
               <LeadExpiryPanel
                 leadId={lead.id}
                 ownerId={ownerState?.ownerId ?? lead.ownerId}
-                createdAt={getLeadCreatedAt(lead, customFields)}
+                createdAt={getLeadCreatedAt(lead, tenantFields)}
                 onChanged={onExpiryChanged}
               />
             </div>

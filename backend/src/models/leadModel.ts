@@ -1,4 +1,5 @@
 import { query } from '../config/db';
+import { countColumn } from '../lib/countColumn'
 import type { Role } from '../lib/permissions';
 import { leadScope } from '../lib/jobVisibility';
 
@@ -124,8 +125,8 @@ export async function createLead(data: {
       data.solution,
       JSON.stringify(data.contacts),
       data.salesStage,
-      (cf['std_image_count'] as number) ?? 0,
-      (cf['std_box_count'] as number) ?? 0,
+      countColumn(cf['std_image_count']) ?? 0,
+      countColumn(cf['std_box_count']) ?? 0,
       data.estimatedRevenue,
       data.probability,
       (cf['std_remarks'] as string) ?? '',
@@ -179,8 +180,8 @@ export async function updateLead(id: string, tenantId: string, data: {
       data.solution,
       data.contacts !== undefined ? JSON.stringify(data.contacts) : null,
       data.salesStage,
-      cf ? (cf['std_image_count'] as number ?? null) : null,
-      cf ? (cf['std_box_count'] as number ?? null) : null,
+      countColumn(cf?.['std_image_count']),
+      countColumn(cf?.['std_box_count']),
       data.estimatedRevenue,
       data.probability,
       cf ? (cf['std_remarks'] as string ?? null) : null,

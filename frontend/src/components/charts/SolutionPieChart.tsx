@@ -12,6 +12,7 @@ import { Label } from '@/components/ui/label'
 import { SolutionData } from '@/types'
 import { formatCurrency, formatCompactCurrency } from '@/lib/utils/formatters'
 import { CHART_COLORS } from '@/config/constants'
+import { sharePercent } from '@/lib/jobDisplay'
 
 interface SolutionPieChartProps {
   data: SolutionData[]
@@ -130,7 +131,7 @@ export function SolutionPieChart({
                   content={({ active, payload }) => {
                     if (active && payload && payload.length) {
                       const data = payload[0].payload
-                      const percent = ((data.revenue / totalRevenue) * 100).toFixed(1)
+                      const percent = sharePercent(data.revenue, totalRevenue)
                       return (
                         <div className="bg-white border rounded-lg shadow-lg p-3 text-sm">
                           <p className="font-semibold text-gray-900">{data.solution}</p>
@@ -151,7 +152,7 @@ export function SolutionPieChart({
           <div className="lg:w-[180px] flex-shrink-0">
             <div className="max-h-[280px] overflow-y-auto pr-1 space-y-1.5">
               {chartData.map((entry, index) => {
-                const percent = ((entry.revenue / totalRevenue) * 100).toFixed(1)
+                const percent = sharePercent(entry.revenue, totalRevenue)
                 return (
                   <div
                     key={index}

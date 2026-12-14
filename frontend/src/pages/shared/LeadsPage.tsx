@@ -59,6 +59,7 @@ import { periodStartDate, isOnOrAfter, type RelativePeriod } from '@/lib/utils/d
 import { Briefcase as BriefcasePageIcon } from 'lucide-react'
 import { PageTitle } from '@/components/layout/PageTitle'
 import { matchesJobNumber, matchesJobAttributes } from '@/lib/jobFilter'
+import { primaryContact } from '@/lib/jobDisplay'
 import { listOperationManagers, type OperationManager } from '@/services/jobService'
 import { useTenantStore } from '@/store/tenantStore'
 
@@ -66,7 +67,7 @@ type TimelineFilter = 'all' | RelativePeriod
 
 export function LeadsPage() {
   // The header search box opens this page with ?q=, so the term it was given is already applied.
-  const [urlParams] = useSearchParams()
+  const [urlParams, setUrlParams] = useSearchParams()
   const urlSearch = urlParams.get('q') ?? ''
   const [searchTerm, setSearchTerm] = useState(urlSearch)
   useEffect(() => { setSearchTerm(urlSearch) }, [urlSearch])
@@ -107,6 +108,20 @@ export function LeadsPage() {
   const getStageColor = useStageColor()
   const cfConfigs = useCustomFields()
   const { expiryMap, refetch: refetchExpiry } = useLeadExpiry()
+
+  // A notification or email link (?lead=) opens that job once the list has loaded.
+  const linkedId = urlParams.get('lead')
+  useEffect(() => {
+    if (!linkedId || isLoading) return
+    const lead = leads.find((l) => l.id === linkedId)
+    if (lead) {
+      setSelectedLead(lead)
+      setModalOpen(true)
+    } else {
+      toast.info('That job is no longer in your list')
+    }
+    setUrlParams((p) => { p.delete('lead'); return p }, { replace: true })
+  }, [linkedId, isLoading, leads, setUrlParams])
 
   // Load saved views on mount
   useEffect(() => {
@@ -152,8 +167,7 @@ export function LeadsPage() {
     const timelineStart = timelineFilter === 'all' ? null : periodStartDate(timelineFilter)
 
     return leads.filter((lead) => {
-      const primaryContact = lead.contacts?.find(c => c.isPrimary) || lead.contacts?.[0]
-      const contactName = primaryContact?.name || lead.contactName || ''
+      const contactName = primaryContact(lead).name
 
       const matchesSearch =
         lead.companyName.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -809,12 +823,12 @@ export function LeadsPage() {
                 <div className="mt-3 space-y-1.5">
                   <div className="flex items-center gap-2 text-xs md:text-sm">
                     <span className="text-muted-foreground">Contact:</span>
-                    <span className="truncate">{lead.contactName}</span>
+                    <span className="truncate">{primaryContact(lead).name}</span>
                   </div>
-                  {lead.contactNumber && (
+                  {primaryContact(lead).phone && (
                     <div className="flex items-center gap-2 text-xs md:text-sm text-muted-foreground">
                       <Phone className="h-3 w-3" />
-                      <span>{lead.contactNumber}</span>
+                      <span>{primaryContact(lead).phone}</span>
                     </div>
                   )}
                 </div>

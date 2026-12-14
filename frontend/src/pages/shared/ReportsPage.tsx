@@ -20,6 +20,7 @@ import {
 } from '@/components/ui/sheet'
 import { Badge } from '@/components/ui/badge'
 import { useLeads } from '@/hooks/useLeads'
+import { primaryContact } from '@/lib/jobDisplay'
 import { formatCurrency, formatCompactNumber } from '@/lib/utils/formatters'
 import { exportToCSV, exportToPDF } from '@/lib/utils/exporters'
 import { SalesStage } from '@/types'
@@ -57,9 +58,7 @@ export function ReportsPage() {
   // Filter leads
   const filteredLeads = useMemo(() => {
     return leads.filter((lead) => {
-      // Get primary contact name or first contact name
-      const primaryContact = lead.contacts?.find(c => c.isPrimary) || lead.contacts?.[0]
-      const contactName = primaryContact?.name || lead.contactName || ''
+      const contactName = primaryContact(lead).name
 
       const matchesSearch =
         searchTerm === '' ||
@@ -320,7 +319,7 @@ export function ReportsPage() {
                       <div className="text-xs text-muted-foreground sm:hidden">{lead.solution}</div>
                     </td>
                     <td className="py-2 md:py-3 px-3 md:px-4 hidden sm:table-cell">{lead.solution}</td>
-                    <td className="py-2 md:py-3 px-3 md:px-4 hidden lg:table-cell">{lead.contactName}</td>
+                    <td className="py-2 md:py-3 px-3 md:px-4 hidden lg:table-cell">{primaryContact(lead).name}</td>
                     <td className="py-2 md:py-3 px-3 md:px-4">
                       <Badge
                         variant="outline"

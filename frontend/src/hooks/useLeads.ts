@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { Lead, LeadFormData, SalesStage } from '@/types'
 import { useAuthStore } from '@/store/authStore'
+import { mergeSavedLead } from '@/lib/jobDisplay'
 import {
   getLeads,
   createLead as createLeadFn,
@@ -73,14 +74,14 @@ export function useLeads() {
 
   const updateLead = useCallback(async (id: string, data: Partial<Lead>) => {
     const updated = await updateLeadFn(id, data)
-    setLeads(prev => prev.map(l => l.id === id ? updated : l))
+    setLeads(prev => prev.map(l => l.id === id ? mergeSavedLead(l, updated) : l))
     return updated
   }, [])
 
   const reassignLead = useCallback(async (leadId: string, ownerId: string) => {
     try {
       const updated = await reassignLeadFn(leadId, ownerId)
-      setLeads(prev => prev.map(l => l.id === leadId ? updated : l))
+      setLeads(prev => prev.map(l => l.id === leadId ? mergeSavedLead(l, updated) : l))
       return updated
     } catch (err) {
       setError((err as Error).message)
@@ -112,7 +113,7 @@ export function useLeads() {
   const updateLeadStage = useCallback(
     async (id: string, newStage: SalesStage, probability?: number) => {
       const updated = await updateLeadFn(id, { salesStage: newStage, ...(probability !== undefined && { probability }) })
-      setLeads(prev => prev.map(l => l.id === id ? updated : l))
+      setLeads(prev => prev.map(l => l.id === id ? mergeSavedLead(l, updated) : l))
       return updated
     },
     []
@@ -120,7 +121,7 @@ export function useLeads() {
 
   const updateLeadPosition = useCallback(async (id: string, position: number) => {
     const updated = await updateLeadFn(id, { position })
-    setLeads(prev => prev.map(l => l.id === id ? updated : l))
+    setLeads(prev => prev.map(l => l.id === id ? mergeSavedLead(l, updated) : l))
     return updated
   }, [])
 
