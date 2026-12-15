@@ -53,11 +53,12 @@ import {
 import { User } from '@/types'
 import { ROLES, ROLE_LABELS, type Role } from '@/lib/roles'
 import { cn } from '@/lib/utils/cn'
-import { usePlan } from '@/store/authStore'
+import { usePlan, useAuthStore } from '@/store/authStore'
 import { UserCog as UserCogPageIcon } from 'lucide-react'
 import { PageTitle } from '@/components/layout/PageTitle'
 
 export function TeamManagement() {
+  const myId = useAuthStore((state) => state.userProfile?.id)
   const [isLoading, setIsLoading] = useState(true)
   const [users, setUsers] = useState<User[]>([])
   const [leadCounts, setLeadCounts] = useState<Record<string, number>>({})
@@ -285,9 +286,10 @@ export function TeamManagement() {
     )
   }
 
-  const salesUsers = users.filter((u) => u.role === 'sales')
-  const activeCount = salesUsers.filter((u) => u.isActive !== false).length
-  const inactiveCount = salesUsers.filter((u) => u.isActive === false).length
+  // Every role is listed (Operation Managers, Controllers, the GM, Legal...), not only sales.
+  const members = users
+  const activeCount = members.filter((u) => u.isActive !== false).length
+  const inactiveCount = members.filter((u) => u.isActive === false).length
 
   if (isLoading) {
     return (
@@ -303,12 +305,12 @@ export function TeamManagement() {
         <div>
           <PageTitle icon={UserCogPageIcon}>Team Management</PageTitle>
           <p className="text-sm text-muted-foreground">
-            Manage your sales team and reassign leads
+            Manage users, their roles and passwords, and reassign leads
           </p>
         </div>
         <Button onClick={() => setShowAddDialog(true)} className="w-full sm:w-auto">
           <UserPlus className="h-4 w-4 mr-2" />
-          Add Salesperson
+          Add User
         </Button>
       </div>
 
@@ -321,8 +323,8 @@ export function TeamManagement() {
                 <Users className="h-5 w-5 text-blue-600" />
               </div>
               <div>
-                <p className="text-2xl font-bold">{salesUsers.length}</p>
-                <p className="text-xs text-muted-foreground">Total Salespeople</p>
+                <p className="text-2xl font-bold">{members.length}</p>
+                <p className="text-xs text-muted-foreground">Total Users</p>
               </div>
             </div>
           </CardContent>
@@ -358,12 +360,12 @@ export function TeamManagement() {
       {/* Team Members List */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">Sales Team</CardTitle>
+          <CardTitle className="text-lg">Users</CardTitle>
           <CardDescription>Manage team members and their leads</CardDescription>
         </CardHeader>
         <CardContent className="p-0 md:p-6 md:pt-0">
           <div className="divide-y">
-            {salesUsers.map((user) => (
+            {members.map((user) => (
               <div
                 key={user.uid}
                 className={cn(
@@ -445,41 +447,43 @@ export function TeamManagement() {
                     </Button>
                   )}
 
-                  {/* Toggle status button */}
-                  <Button
-                    variant={user.isActive === false ? 'default' : 'outline'}
-                    size="sm"
-                    onClick={() => {
-                      setSelectedUser(user)
-                      setShowStatusConfirm(true)
-                    }}
-                  >
-                    {user.isActive === false ? (
-                      <>
-                        <UserCheck className="h-4 w-4 mr-1" />
-                        Activate
-                      </>
-                    ) : (
-                      <>
-                        <UserX className="h-4 w-4 mr-1" />
-                        Deactivate
-                      </>
-                    )}
-                  </Button>
+                  {/* Toggle status button (not on your own account, so you cannot lock yourself out) */}
+                  {user.uid !== myId && (
+                    <Button
+                      variant={user.isActive === false ? 'default' : 'outline'}
+                      size="sm"
+                      onClick={() => {
+                        setSelectedUser(user)
+                        setShowStatusConfirm(true)
+                      }}
+                    >
+                      {user.isActive === false ? (
+                        <>
+                          <UserCheck className="h-4 w-4 mr-1" />
+                          Activate
+                        </>
+                      ) : (
+                        <>
+                          <UserX className="h-4 w-4 mr-1" />
+                          Deactivate
+                        </>
+                      )}
+                    </Button>
+                  )}
                 </div>
               </div>
             ))}
 
-            {salesUsers.length === 0 && (
+            {members.length === 0 && (
               <div className="text-center py-12">
                 <Users className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-                <p className="text-muted-foreground">No salespeople found</p>
+                <p className="text-muted-foreground">No users found</p>
                 <Button
                   variant="link"
                   onClick={() => setShowAddDialog(true)}
                   className="mt-2"
                 >
-                  Add your first salesperson
+                  Add your first user
                 </Button>
               </div>
             )}
@@ -491,7 +495,7 @@ export function TeamManagement() {
       <Dialog open={showAddDialog} onOpenChange={setShowAddDialog}>
         <DialogContent className="sm:max-w-[425px]">
           <DialogHeader>
-            <DialogTitle>Add New Salesperson</DialogTitle>
+            <DialogTitle>Add New User</DialogTitle>
             <DialogDescription>
               Create a new salesperson account. They will be able to log in with
               these credentials.
@@ -640,6 +644,7 @@ export function TeamManagement() {
               <Select
                 value={editForm.role}
                 onValueChange={(v) => setEditForm({ ...editForm, role: v as Role })}
+                disabled={selectedUser?.uid === myId}
               >
                 <SelectTrigger id="edit-role">
                   <SelectValue />
@@ -733,8 +738,8 @@ export function TeamManagement() {
           <AlertDialogHeader>
             <AlertDialogTitle>
               {selectedUser?.isActive === false
-                ? 'Activate Salesperson'
-                : 'Deactivate Salesperson'}
+                ? 'Activate User'
+                : 'Deactivate User'}
             </AlertDialogTitle>
             <AlertDialogDescription>
               {selectedUser?.isActive === false ? (
