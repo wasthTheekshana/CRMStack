@@ -54,6 +54,8 @@ export interface Lead {
   jobSerialNo?: number | null
   jobQaNo?: string | null
   jobReferenceNo?: string | null
+  /** When the job entered its current stage (ISO); the 48-hour stage deadline counts from here. */
+  jobStageEnteredAt?: string | null
   jobDivision?: string | null
   jobOmId?: string | null
   jobInquirySourceId?: string | null

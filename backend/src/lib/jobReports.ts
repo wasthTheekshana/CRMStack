@@ -6,6 +6,7 @@ import type { Role } from './permissions'
 import { jobRef } from './jobRef'
 import { canSeeJob, type JobAccessInfo } from './jobVisibility'
 import { allStageConfig } from './regularWorkflow'
+import { hoursInStage, isStageOverdue, overdueBy, STAGE_LIMIT_HOURS } from './stageDeadline'
 
 export interface JobReportRow {
   leadId: string
@@ -27,13 +28,15 @@ export interface JobReportRow {
   latestAmount: number | null
   /** When the rate reached an approver (YYYY-MM-DD); drives the rate-delay alert. */
   approvalRequestedAt?: string | null
+  /** When the job entered its current stage (ISO); drives the 48-hour stage deadline. */
+  stageEnteredAt?: string | null
 }
 
 /** Lead times from the scope document (section 12, item 12). Admin-editable settings are a later step. */
-export interface AlertConfig { stalledDays: number; agreementDays: number[]; executionDays: number[]; rateDays?: number }
+export interface AlertConfig { stalledDays: number; agreementDays: number[]; executionDays: number[]; rateDays?: number; stageHours?: number }
 export const DEFAULT_ALERT_CONFIG: AlertConfig = { stalledDays: 14, agreementDays: [45, 30], executionDays: [30, 14, 7], rateDays: 2 }
 
-export type AlertKind = 'quote_stalled' | 'agreement_expiry' | 'execution_due' | 'execution_overdue' | 'rate_delay'
+export type AlertKind = 'quote_stalled' | 'agreement_expiry' | 'execution_due' | 'execution_overdue' | 'rate_delay' | 'stage_overdue'
 export interface JobAlert {
   leadId: string
   ref: string
@@ -52,12 +55,13 @@ const daysBetween = (from: string, to: string) =>
 /** Alert kinds each role is told about (scope document section 8). */
 export function alertKindsFor(role: Role): AlertKind[] {
   switch (role) {
-    case 'admin':      return ['quote_stalled', 'agreement_expiry', 'execution_due', 'execution_overdue', 'rate_delay']
-    case 'sales':      return ['quote_stalled', 'agreement_expiry', 'execution_due', 'execution_overdue']
+    case 'admin':      return ['quote_stalled', 'agreement_expiry', 'execution_due', 'execution_overdue', 'rate_delay', 'stage_overdue']
+    case 'sales':      return ['quote_stalled', 'agreement_expiry', 'execution_due', 'execution_overdue', 'stage_overdue']
     case 'approver':
-    case 'gm':         return ['rate_delay', 'agreement_expiry', 'execution_due', 'execution_overdue']
-    case 'om':         return ['execution_due', 'execution_overdue']
-    case 'legal':      return ['agreement_expiry']
+    case 'gm':         return ['rate_delay', 'agreement_expiry', 'execution_due', 'execution_overdue', 'stage_overdue']
+    case 'om':         return ['execution_due', 'execution_overdue', 'stage_overdue']
+    case 'controller': return ['stage_overdue']
+    case 'legal':      return ['agreement_expiry', 'stage_overdue']
     default:           return []
   }
 }
@@ -99,7 +103,7 @@ function executionTiming(r: JobReportRow, today: string):
 }
 
 export function computeAlerts(
-  rows: JobReportRow[], today: string, role: Role, cfg: AlertConfig = DEFAULT_ALERT_CONFIG,
+  rows: JobReportRow[], today: string, role: Role, cfg: AlertConfig = DEFAULT_ALERT_CONFIG, now: Date = new Date(),
 ): JobAlert[] {
   const wanted = new Set(alertKindsFor(role))
   const out: JobAlert[] = []
@@ -107,6 +111,13 @@ export function computeAlerts(
     const base = { leadId: r.leadId, ref: jobRef(r.track, r.serialNo), company: r.companyName }
     const push = (kind: AlertKind, severity: 'red' | 'amber', bucket: string, message: string) => {
       if (wanted.has(kind)) out.push({ ...base, kind, severity, bucket, message })
+    }
+
+    // Every active stage has a time limit (48 hours): past it the job is red and the team is told, once per stage visit.
+    const limit = cfg.stageHours ?? STAGE_LIMIT_HOURS
+    if (r.stageEnteredAt && isStageOverdue(r.stage, r.stageEnteredAt, now, limit)) {
+      const h = hoursInStage(r.stageEnteredAt, now) ?? limit
+      push('stage_overdue', 'red', `stage:${Math.floor(Date.parse(r.stageEnteredAt) / 1000)}`, `Stuck in ${r.stage} for ${overdueBy(h, limit)} past the ${limit}-hour limit`)
     }
 
     if (QUOTE_OUT_STAGES.includes(r.stage) && r.quotationSentAt) {

@@ -25,6 +25,19 @@ export interface NewJobInput {
   paymentResponsibleBy?: string
   // Regular jobs: recorded only; both types follow every stage (AES answer to Q1).
   jobType?:            string
+  /** Job No. (QAE number): free text typed by the team, never generated. */
+  jobNo?:              string
+}
+
+export const MAX_JOB_NO = 100
+
+/** A typed Job No.: trimmed, optional, up to 100 characters. */
+export function cleanJobNo(v: unknown): { ok: true; value: string | null } | { ok: false; error: string } {
+  if (v === undefined || v === null) return { ok: true, value: null }
+  if (typeof v !== 'string') return { ok: false, error: 'jobNo must be text' }
+  const t = v.trim()
+  if (t.length > MAX_JOB_NO) return { ok: false, error: `jobNo must be at most ${MAX_JOB_NO} characters` }
+  return { ok: true, value: t || null }
 }
 
 export const COMPANIES = ['AES', 'ABL'] as const
@@ -81,6 +94,8 @@ export function validateNewJob(
   const comments = typeof src.comments === 'string' ? src.comments.trim() : ''
   if (comments.length > MAX_COMMENTS) return { ok: false, error: `comments must be at most ${MAX_COMMENTS} characters` }
   const keep = (k: string, v: string) => (v && !hidden.includes(k) ? { [k]: v } : {})
+  const jobNo = cleanJobNo(src.jobNo)
+  if (!jobNo.ok) return jobNo
 
   const companyId = typeof src.companyId === 'string' && src.companyId.trim() ? src.companyId.trim() : undefined
   return {
@@ -88,6 +103,7 @@ export function validateNewJob(
     value: {
       ...(out as unknown as NewJobInput), jobType, ...(companyRaw ? { company: companyRaw } : {}), ...(companyId ? { companyId } : {}),
       ...keep('customerType', customerType), ...keep('promotedBy', promotedBy), ...keep('comments', comments),
+      ...(jobNo.value ? { jobNo: jobNo.value } : {}),
     },
   }
 }

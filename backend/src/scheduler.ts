@@ -183,5 +183,17 @@ export function startScheduler(): void {
     }
   }, schedulerOptions(process.env));
 
+  // The 48-hour stage limit cannot wait for the next 08:00: check for overdue jobs every hour.
+  // Each alert is delivered once (alert_log), so repeating the run only picks up what is new.
+  cron.schedule('10 * * * *', async () => {
+    const release = await acquireSchedulerLock();
+    if (!release) return;
+    try {
+      await deliverJobAlertsForAllTenants();
+    } finally {
+      await release();
+    }
+  }, schedulerOptions(process.env));
+
   console.log(`[Scheduler] Daily jobs scheduled (08:00 ${process.env.SCHEDULER_TIMEZONE || 'server time'})`);
 }

@@ -8,6 +8,8 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { PricePanel } from '@/components/jobs/PricePanel'
 import { OperationManagerField } from '@/components/jobs/OperationManagerField'
+import { JobNumberField } from '@/components/jobs/JobNumberField'
+import { hoursOverdue, overdueLabel } from '@/lib/stageDeadline'
 import {
   fetchJob, runJobAction, setJobStage, jobRef, JOB_ACTION_LABELS,
   type ActionPayload, type JobAction, type JobDetail,
@@ -132,6 +134,7 @@ export function JobWorkflowPanel({ leadId, onChanged }: Props) {
   }
   if (!job) return <p className="text-sm text-muted-foreground py-4">This lead is not a job.</p>
 
+  const late = hoursOverdue({ jobStage: job.stage, jobStageEnteredAt: job.stageEnteredAt })
   const buttons = job.allowedActions.filter((a) => a !== 'add_price')
   const spec = pending ? inputFor(pending) : null
 
@@ -145,13 +148,20 @@ export function JobWorkflowPanel({ leadId, onChanged }: Props) {
         <Badge variant="outline">{job.status}</Badge>
       </div>
 
+      {late !== null && (
+        <p className="rounded-md border border-red-500 bg-red-50 px-3 py-2 text-sm font-medium text-red-700">
+          {overdueLabel(late)}: this job has been in {job.stage} longer than 48 hours. Please move it on.
+        </p>
+      )}
+
       <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
         {job.inquirySourceName && (<><dt className="text-muted-foreground">Inquiry source</dt><dd>{job.inquirySourceName}</dd></>)}
         {job.omName && (<><dt className="text-muted-foreground">Operation Manager</dt><dd>
           <OperationManagerField leadId={leadId} omId={job.omId} omName={job.omName} onChanged={async () => { await load(); onChanged?.() }} />
         </dd></>)}
         {job.referenceNo && (<><dt className="text-muted-foreground">Reference no.</dt><dd>{job.referenceNo}</dd></>)}
-        {job.qaNo && (<><dt className="text-muted-foreground">Job no.</dt><dd>{job.qaNo}</dd></>)}
+        <dt className="text-muted-foreground">Job no.</dt>
+        <dd><JobNumberField leadId={leadId} jobNo={job.qaNo} onChanged={async () => { await load(); onChanged?.() }} /></dd>
         {job.quotationSentAt && (<><dt className="text-muted-foreground">Quotation sent</dt><dd>{String(job.quotationSentAt).slice(0, 10)}</dd></>)}
         {job.siteCode && (<><dt className="text-muted-foreground">Site code</dt><dd>{job.siteCode}</dd></>)}
         {job.approvedAt && (<><dt className="text-muted-foreground">Rate approved</dt><dd>{String(job.approvedAt).slice(0, 10)}</dd></>)}

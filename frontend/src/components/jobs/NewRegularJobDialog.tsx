@@ -82,9 +82,10 @@ export function NewRegularJobDialog({ open, onClose, onCreated, track = 'regular
         ? await createSpecialJob({ ...form, ...extras, extra }, track === 'petty' ? 'petty' : 'special')
         : await createRegularJob({
             ...form, ...(shown('jobType') ? { jobType } : {}),
-            customerType: extras.customerType, promotedBy: extras.promotedBy, comments: extras.comments, extra,
+            customerType: extras.customerType, promotedBy: extras.promotedBy, comments: extras.comments,
+            jobNo: extras.jobNo, extra,
           })
-      toast.success(`${trackLabel} inquiry logged: ${referenceNo}, job no. ${jobNo}`)
+      toast.success(`${trackLabel} inquiry logged: ${referenceNo}${jobNo ? `, job no. ${jobNo}` : ''}`)
       onCreated(leadId, serialNo)
       onClose()
     } catch (err) {
@@ -119,7 +120,7 @@ export function NewRegularJobDialog({ open, onClose, onCreated, track = 'regular
       <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>New {trackLabel} Job</DialogTitle>
-          <DialogDescription>Log an inquiry. A serial number is assigned on save.</DialogDescription>
+          <DialogDescription>Log an inquiry. The reference number is assigned on save; the job number is typed by you.</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-3">
@@ -162,6 +163,12 @@ export function NewRegularJobDialog({ open, onClose, onCreated, track = 'regular
           </div>
 
           {text('solution')}
+
+          <div className="space-y-1.5">
+            <Label htmlFor="job-jobNo">Job no. (QAE number), optional</Label>
+            <Input id="job-jobNo" value={extras.jobNo ?? ''} maxLength={100} placeholder="Type it here if you already have one"
+              onChange={(e) => setExtras((x) => ({ ...x, jobNo: e.target.value }))} />
+          </div>
 
           {!special && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

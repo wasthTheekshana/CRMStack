@@ -59,6 +59,8 @@ import { periodStartDate, isOnOrAfter, type RelativePeriod } from '@/lib/utils/d
 import { Briefcase as BriefcasePageIcon } from 'lucide-react'
 import { PageTitle } from '@/components/layout/PageTitle'
 import { matchesJobNumber, matchesJobAttributes } from '@/lib/jobFilter'
+import { isOverdue, overdueFirst } from '@/lib/stageDeadline'
+import { cn } from '@/lib/utils/cn'
 import { primaryContact } from '@/lib/jobDisplay'
 import { listOperationManagers, type OperationManager } from '@/services/jobService'
 import { useTenantStore } from '@/store/tenantStore'
@@ -170,7 +172,7 @@ export function LeadsPage() {
   const filteredLeads = useMemo(() => {
     const timelineStart = timelineFilter === 'all' ? null : periodStartDate(timelineFilter)
 
-    return leads.filter((lead) => {
+    const kept = leads.filter((lead) => {
       const contactName = primaryContact(lead).name
 
       const matchesSearch =
@@ -206,6 +208,8 @@ export function LeadsPage() {
       return matchesSearch && matchesStages && matchesSolution && matchesAge && matchesExpiry &&
         matchesOwner && matchesTimeline && matchesJobAttrs
     })
+    // Jobs past the 48-hour stage limit come first.
+    return overdueFirst(kept)
   }, [leads, divisionFilter, omFilter, sourceFilter, searchTerm, stageFilters, solutionFilter, ageFilter, expiryFilter, expiryMap, cfConfigs, ownerFilter, timelineFilter])
 
   // Totals for the currently filtered leads (admin-only summary, most useful when an owner is selected)
@@ -799,7 +803,10 @@ export function LeadsPage() {
                 />
               </div>
             <Card
-              className="cursor-pointer hover:shadow-md transition-shadow active:scale-[0.99]"
+              className={cn(
+                'cursor-pointer hover:shadow-md transition-shadow active:scale-[0.99]',
+                isOverdue(lead) && 'border-red-500 border-2 bg-red-50',
+              )}
               onClick={() => handleLeadClick(lead)}
             >
               <CardContent className="p-3 md:p-4 pl-8 md:pl-9">

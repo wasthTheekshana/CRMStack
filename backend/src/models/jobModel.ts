@@ -1,4 +1,4 @@
-import { formatJobNo, formatReferenceNo, jobNumberParts } from '../lib/jobNumbers';
+import { formatReferenceNo, jobNumberParts } from '../lib/jobNumbers';
 import type { PoolClient } from 'pg';
 import { pool, query } from '../config/db';
 import type { NewJobInput } from '../lib/jobInput';
@@ -44,7 +44,8 @@ export const mapJob = (r: Record<string, unknown>) => ({
   paymentResponsibleBy: (r.payment_responsible_by as string | null) ?? null,
   quotationTaxStatus: (r.quotation_tax_status as string | null) ?? null,
   approvalRequestedAt: r.approval_requested_at ?? null,
-  ownerId:         (r.owner_id as string | undefined),
+  stageEnteredAt:  r.stage_entered_at ?? null,
+  ownerId:        (r.owner_id as string | undefined),
 });
 export type Job = ReturnType<typeof mapJob>;
 
@@ -63,7 +64,7 @@ export async function insertJobWithLead(p: {
   tenantId: string; ownerId: string; ownerEmail: string; companyId: string | null;
   input: NewJobInput; track: 'regular' | 'special' | 'petty'; stage: string; status: string; leadLimit: number | null;
   customFields?: Record<string, unknown>;
-}): Promise<{ leadId: string; serialNo: number; referenceNo: string; jobNo: string } | { limitReached: true; limit: number }> {
+}): Promise<{ leadId: string; serialNo: number; referenceNo: string; jobNo: string | null } | { limitReached: true; limit: number }> {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -95,7 +96,8 @@ export async function insertJobWithLead(p: {
     const at = new Date();
     const series = jobNumberParts(p.track, at);
     const referenceNo = formatReferenceNo(p.track, at, await nextSerial(p.tenantId, series.refSeries, client));
-    const jobNo = formatJobNo(p.track, at, await nextSerial(p.tenantId, series.noSeries, client));
+    // The Job No. (QAE number) is typed in by the team, never generated: blank unless they enter one.
+    const jobNo = p.input.jobNo ?? null;
     await client.query(
       `INSERT INTO lead_jobs
          (lead_id, tenant_id, track, serial_no, division, om_id, inquiry_source_id, stage, status,
@@ -151,7 +153,9 @@ export async function updateJobState(
     'quotation_tax_status', 'approval_requested_at',
   ];
   const cols = Object.keys(extra).filter((k) => allowed.includes(k));
-  const sets = ['stage = $3', 'status = $4', 'first_approver_id = $5', 'updated_at = NOW()',
+  // stage_entered_at restarts only when the stage changes (the right side reads the old row).
+  const sets = ['stage = $3::varchar', 'status = $4', 'first_approver_id = $5', 'updated_at = NOW()',
+    'stage_entered_at = CASE WHEN stage IS DISTINCT FROM $3::varchar THEN NOW() ELSE stage_entered_at END',
     ...cols.map((c, i) => `${c} = $${i + 9}`)];
   const client = await pool.connect();
   try {
@@ -230,6 +234,11 @@ export async function raiseCounter(tenantId: string, series: string, lastNo: num
     [tenantId, series, lastNo],
   );
   return r.rows[0].last_no as number;
+}
+
+/** Set or clear the typed Job No. (QAE number). */
+export async function setJobQaNo(leadId: string, tenantId: string, jobNo: string | null): Promise<void> {
+  await query('UPDATE lead_jobs SET qa_no = $3, updated_at = NOW() WHERE lead_id = $1 AND tenant_id = $2', [leadId, tenantId, jobNo]);
 }
 
 /** Move a job to another Operation Manager. False when someone else changed it first. */

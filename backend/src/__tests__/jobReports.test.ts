@@ -77,9 +77,10 @@ describe('Special execution reminders', () => {
 describe('who receives which alert', () => {
   it('sales and admin get every kind; the OM only execution; controller none; legal agreement expiry', () => {
     expect(alertKindsFor('sales')).toEqual(expect.arrayContaining(['quote_stalled', 'agreement_expiry', 'execution_due', 'execution_overdue']))
-    expect(alertKindsFor('om')).toEqual(['execution_due', 'execution_overdue'])
-    expect(alertKindsFor('controller')).toEqual([])
-    expect(alertKindsFor('legal')).toEqual(['agreement_expiry'])
+    // Every role is also told when a job in its stages passes the 48-hour stage limit.
+    expect(alertKindsFor('om')).toEqual(['execution_due', 'execution_overdue', 'stage_overdue'])
+    expect(alertKindsFor('controller')).toEqual(['stage_overdue'])
+    expect(alertKindsFor('legal')).toEqual(['agreement_expiry', 'stage_overdue'])
   })
   it('drops alerts the role does not receive', () => {
     const rows = [row({ quotationSentAt: '2026-01-01' })]

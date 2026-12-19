@@ -8,7 +8,7 @@ import { findAllTenants } from '../models/tenantModel';
 import { createNotification } from '../models/notificationModel';
 import { sendJobAlertEmail } from './emailService';
 
-const RECIPIENT_ROLES: Role[] = ['sales', 'admin', 'approver', 'gm', 'om', 'legal'];
+const RECIPIENT_ROLES: Role[] = ['sales', 'admin', 'approver', 'gm', 'om', 'legal', 'controller'];
 
 interface Recipient { id: string; email: string; role: Role }
 

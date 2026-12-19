@@ -16,6 +16,7 @@ import { ExpiryBadge } from '@/components/leads/ExpiryBadge'
 import { LeadAgeBadge } from '@/components/leads/LeadAgeBadge'
 import { ExpiryMap } from '@/services/leadExpiryService'
 import { getLeadCreatedAt } from '@/lib/utils/leadAge'
+import { hoursOverdue, overdueLabel } from '@/lib/stageDeadline'
 
 interface KanbanCardProps {
   lead: Lead
@@ -45,6 +46,8 @@ export function KanbanCard({ lead, onClick, onLeadUpdated, expiryMap }: KanbanCa
   const [popoverOpen, setPopoverOpen] = useState(false)
   const expiryData = expiryMap?.[lead.id]
   const effectiveCreatedAt = getLeadCreatedAt(lead, cfConfigs)
+  // Hours past the 48-hour stage limit; null while the job is within time.
+  const late = hoursOverdue(lead)
 
   return (
     <Card
@@ -52,6 +55,7 @@ export function KanbanCard({ lead, onClick, onLeadUpdated, expiryMap }: KanbanCa
       style={style}
       className={cn(
         'cursor-pointer hover:shadow-md transition-shadow active:scale-[0.98]',
+        late !== null && 'border-red-500 border-2 bg-red-50',
         isDragging && 'opacity-50 shadow-lg'
       )}
       onClick={() => { setPopoverOpen(false); onClick(); }}
@@ -143,6 +147,12 @@ export function KanbanCard({ lead, onClick, onLeadUpdated, expiryMap }: KanbanCa
             </div>
 
             <div className="mt-1.5 md:mt-2 flex flex-wrap gap-1">
+              {late !== null && (
+                <span className="inline-flex items-center rounded-full bg-red-600 px-2 py-0.5 text-[10px] md:text-xs font-semibold text-white"
+                  title="This job has stayed in this stage longer than 48 hours">
+                  {overdueLabel(late)}
+                </span>
+              )}
               <LeadAgeBadge createdAt={effectiveCreatedAt} />
               <ExpiryBadge daysUntil={expiryData?.daysUntil ?? null} />
             </div>

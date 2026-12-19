@@ -38,6 +38,7 @@ export async function findJobReportRows(tenantId: string, userId: string, role: 
             to_char(j.due_date, 'YYYY-MM-DD')             AS due_date,
             to_char(j.created_at, 'YYYY-MM-DD')           AS created_at,
             to_char(j.approval_requested_at, 'YYYY-MM-DD') AS approval_requested_at,
+            to_char(j.stage_entered_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS stage_entered_at,
             (SELECT p.amount FROM price_versions p
               WHERE p.lead_id = j.lead_id AND p.tenant_id = j.tenant_id
               ORDER BY p.version_no DESC LIMIT 1)         AS latest_amount
@@ -54,7 +55,7 @@ export async function findJobReportRows(tenantId: string, userId: string, role: 
     quotationSentAt: x.quotation_sent_at, agreementSignedAt: x.agreement_signed_at,
     agreementExpiresAt: x.agreement_expires_at, siteCode: x.site_code,
     executionDate: x.execution_date, targetMonth: x.target_month, dueDate: x.due_date,
-    createdAt: x.created_at, approvalRequestedAt: x.approval_requested_at ?? null,
+    createdAt: x.created_at, approvalRequestedAt: x.approval_requested_at ?? null, stageEnteredAt: x.stage_entered_at ?? null,
     latestAmount: x.latest_amount == null ? null : parseFloat(x.latest_amount),
   }));
 }

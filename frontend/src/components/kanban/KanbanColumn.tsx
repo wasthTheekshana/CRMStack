@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
+import { isOverdue, overdueFirst } from '@/lib/stageDeadline'
 import { useDroppable } from '@dnd-kit/core'
 import {
   SortableContext,
@@ -30,7 +31,10 @@ export function KanbanColumn({ stage, leads, onLeadClick, onLeadUpdated, expiryM
 
   // A column can hold thousands of jobs; drawing them all freezes the browser.
   const [limit, setLimit] = useState(CARDS_PER_PAGE)
-  const shown = leads.slice(0, limit)
+  // Jobs past the 48-hour stage limit come first, so they are the first thing seen in the stage.
+  const ordered = useMemo(() => overdueFirst(leads), [leads])
+  const lateCount = useMemo(() => leads.filter((l) => isOverdue(l)).length, [leads])
+  const shown = ordered.slice(0, limit)
 
   const totalRevenue = leads.reduce((sum, l) => sum + l.estimatedRevenue, 0)
 
@@ -49,9 +53,17 @@ export function KanbanColumn({ stage, leads, onLeadClick, onLeadUpdated, expiryM
             />
             <span className="font-semibold text-xs md:text-sm">{stage.name}</span>
           </div>
-          <span className="text-xs md:text-sm font-medium text-muted-foreground bg-background/50 px-1.5 py-0.5 rounded">
-            {leads.length}
-          </span>
+          <div className="flex items-center gap-1">
+            {lateCount > 0 && (
+              <span title={`${lateCount} past the 48-hour limit`}
+                className="text-xs font-semibold text-white bg-red-600 px-1.5 py-0.5 rounded">
+                {lateCount} late
+              </span>
+            )}
+            <span className="text-xs md:text-sm font-medium text-muted-foreground bg-background/50 px-1.5 py-0.5 rounded">
+              {leads.length}
+            </span>
+          </div>
         </div>
         <p className="text-xs text-muted-foreground mt-1">
           {formatCompactNumber(totalRevenue)} pipeline

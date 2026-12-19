@@ -72,6 +72,8 @@ export interface SpecialJobExtras {
   quotationPreparedBy?: string
   promotedBy?:          string
   comments?:            string
+  /** Job No. (QAE number): typed by the team, never generated. */
+  jobNo?:               string
 }
 
 export interface JobDetail extends SpecialJobExtras {
@@ -101,6 +103,8 @@ export interface JobDetail extends SpecialJobExtras {
   allowedActions:  JobAction[]
   /** Stages this user may set directly (jobs loaded from the sheets start "On Hold"). */
   settableStages?: string[]
+  /** When the job entered its current stage (ISO). */
+  stageEnteredAt?: string | null
   priceVisible:    boolean
   formFields?:     { id: string; label: string; type: string; value: string | number | null }[]
 }
@@ -121,15 +125,22 @@ export interface OperationManager {
 }
 
 export const createRegularJob = (input: NewRegularJobInput & SpecialJobExtras) =>
-  apiFetch<{ leadId: string; serialNo: number; referenceNo: string; jobNo: string }>('/api/jobs/regular', {
+  apiFetch<{ leadId: string; serialNo: number; referenceNo: string; jobNo: string | null }>('/api/jobs/regular', {
     method: 'POST',
     body:   JSON.stringify(input),
   })
 
 export const createSpecialJob = (input: NewRegularJobInput & SpecialJobExtras, track: 'special' | 'petty' = 'special') =>
-  apiFetch<{ leadId: string; serialNo: number; ref: string; referenceNo: string; jobNo: string }>(`/api/jobs/${track}`, {
+  apiFetch<{ leadId: string; serialNo: number; ref: string; referenceNo: string; jobNo: string | null }>(`/api/jobs/${track}`, {
     method: 'POST',
     body:   JSON.stringify(input),
+  })
+
+/** Type, change or clear the Job No. (QAE number). */
+export const setJobNumber = (leadId: string, jobNo: string) =>
+  apiFetch<{ jobNo: string | null }>(`/api/jobs/${leadId}/job-no`, {
+    method: 'POST',
+    body:   JSON.stringify({ jobNo }),
   })
 
 export const setJobStage = (leadId: string, stage: string) =>

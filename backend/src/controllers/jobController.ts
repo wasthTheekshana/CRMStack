@@ -1,7 +1,7 @@
 import { findTenantById } from '../models/tenantModel';
 import { findConfigByTenantId } from '../models/tenantConfigModel';
 import { Request, Response } from 'express';
-import { validateNewJob, validateNewSpecialJob } from '../lib/jobInput';
+import { validateNewJob, validateNewSpecialJob, cleanJobNo } from '../lib/jobInput';
 import { jobRef } from '../lib/jobRef';
 import { recordAudit, actorOf } from '../lib/audit';
 import { findCompanyById, findOrCreateCompany } from '../models/companyModel';
@@ -25,7 +25,7 @@ import { countVersions } from '../models/priceModel';
 import { findOmNames } from '../models/jobReportModel';
 import {
   countLeadsOutsideStages, findActiveOperationManagers, findActiveUserIdsByRole, findActiveUserWithRole,
-  Job, findJobByLeadId, insertJobWithLead, updateJobState, raiseCounter, setJobOperationManager,
+  Job, findJobByLeadId, insertJobWithLead, updateJobState, raiseCounter, setJobOperationManager, setJobQaNo,
 } from '../models/jobModel';
 
 type Track = 'regular' | 'special' | 'petty';
@@ -339,7 +339,7 @@ async function createJob(req: Request, res: Response, track: Track) {
 
     void recordAudit({
       ...actorOf(req), entityType: 'lead', entityId: result.leadId, action: 'create',
-      field: 'job', newValue: `${intake.label} job ${jobRef(track, result.serialNo)} (${result.referenceNo}, ${result.jobNo})`,
+      field: 'job', newValue: `${intake.label} job ${jobRef(track, result.serialNo)} (${result.referenceNo}${result.jobNo ? `, ${result.jobNo}` : ''})`,
     });
     const newTitle = `New ${intake.label} inquiry ${jobRef(track, result.serialNo)}`;
     if (track === 'special') {
@@ -398,6 +398,36 @@ export async function getJob(req: Request, res: Response) {
         id: f.id, label: f.label, type: f.type, value: ((lead?.customFields ?? {}) as Record<string, unknown>)[`jf_${f.id}`] ?? null,
       })),
     });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Server error' });
+  }
+}
+
+/** POST /api/jobs/:leadId/job-no — type, change or clear the Job No. (QAE number). Free text, never generated. */
+export async function setJobNumber(req: Request, res: Response) {
+  try {
+    const { role, tenantId } = req.user!;
+    if (!['admin', 'sales', 'om', 'controller'].includes(role)) {
+      res.status(403).json({ error: 'You cannot change the job number' });
+      return;
+    }
+    const job = await findJobByLeadId(req.params.leadId, tenantId);
+    if (!job || !jobVisibleTo(req, job)) {
+      res.status(404).json({ error: 'Job not found' });
+      return;
+    }
+    const cleaned = cleanJobNo((req.body as { jobNo?: unknown } | undefined)?.jobNo);
+    if (!cleaned.ok) {
+      res.status(400).json({ error: cleaned.error });
+      return;
+    }
+    await setJobQaNo(job.leadId, tenantId, cleaned.value);
+    void recordAudit({
+      ...actorOf(req), entityType: 'lead', entityId: job.leadId, action: 'update',
+      field: 'job_no', oldValue: job.qaNo ?? '', newValue: cleaned.value ?? '',
+    });
+    res.json({ jobNo: cleaned.value });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Server error' });
